@@ -6,7 +6,7 @@ return [
     // RUTs del grupo Reicol / Romulo (reportes de productos ganados en Compra Ágil).
     'reicol_rut' => env('COTIZ_REICOL_RUT', '76.356.855-5'),
     'romulo_rut' => env('COTIZ_ROMULO_RUT', '76.185.139-K'),
-    'empresa_correo' => env('COTIZ_EMPRESA_CORREO', 'jlocier@reicol.cl'),
+    'empresa_correo' => env('COTIZ_EMPRESA_CORREO', 'barbaram@reicol.cl'),
     'empresa_fono' => env('COTIZ_EMPRESA_FONO', '+56 9 9044 5886'),
     'empresa_direccion' => env('COTIZ_EMPRESA_DIRECCION', 'Santa Carolina Parcela 14-A Lampa, Santiago'),
     'empresa_cuenta' => env('COTIZ_EMPRESA_CUENTA', 'Banco Estado Cta.Cte. 3854418'),
