@@ -11,16 +11,18 @@
             Código, cantidad y monto desde el detalle de la cotización; nombre desde el maestro de productos.
             En formato <strong>Detalle</strong> también incluye el producto Agile (MP)
             desde el detalle de la nota (<code>prod_descripcion_agile</code>).
-            Filtre por fecha de publicación o de cierre del proceso.
+            Filtre por fecha de cierre de publicación, de publicación del proceso o de envío O/C (fecha Envío OC de la cotización).
         </p>
         <form id="form-reporte-productos-ganados" class="row g-2 align-items-end" data-no-loader>
             <div class="col-12 col-md-auto">
                 <span class="form-label small mb-1 d-block">Filtrar por</span>
                 <div class="btn-group btn-group-sm" role="group" aria-label="Tipo de fecha">
                     <input type="radio" class="btn-check" name="tipo_fecha" id="pg-tipo-cierre" value="cierre" checked>
-                    <label class="btn btn-outline-secondary" for="pg-tipo-cierre">Cierre</label>
+                    <label class="btn btn-outline-secondary" for="pg-tipo-cierre">Cierre publicación</label>
                     <input type="radio" class="btn-check" name="tipo_fecha" id="pg-tipo-publicacion" value="publicacion">
                     <label class="btn btn-outline-secondary" for="pg-tipo-publicacion">Publicación</label>
+                    <input type="radio" class="btn-check" name="tipo_fecha" id="pg-tipo-fecha-oc" value="fecha_oc">
+                    <label class="btn btn-outline-secondary" for="pg-tipo-fecha-oc">Fecha O/C</label>
                 </div>
             </div>
             <div class="col-auto">
@@ -105,8 +107,10 @@
     }
 
     function actualizarEtiquetasFecha() {
-        const esCierre = tipoFechaSeleccionado() === 'cierre';
-        const prefijo = esCierre ? 'Cierre' : 'Publicación';
+        const tipo = tipoFechaSeleccionado();
+        const prefijo = tipo === 'publicacion'
+            ? 'Publicación'
+            : (tipo === 'fecha_oc' ? 'O/C' : 'Cierre');
         if (labelDesde) labelDesde.textContent = prefijo + ' desde';
         if (labelHasta) labelHasta.textContent = prefijo + ' hasta';
     }

@@ -3650,6 +3650,19 @@ class NotaMpResultadosService
             return;
         }
 
+        // Fecha O/C = Envío OC manual en la nota; si no, oc_fecha_envio de Mercado Público.
+        if ($tipo === 'fecha_oc') {
+            $exprOc = 'COALESCE(n.fecha_envio_oc::timestamp, s.oc_fecha_envio)';
+            if ($desde !== null) {
+                $query->whereRaw("{$exprOc} >= ?", [$desde]);
+            }
+            if ($hasta !== null) {
+                $query->whereRaw("{$exprOc} <= ?", [$hasta]);
+            }
+
+            return;
+        }
+
         $exprCierre = 'COALESCE(s.fecha_cierre, s.fecha_cierre_segundo_llamado, s.fecha_cierre_primer_llamado)';
         if ($desde !== null) {
             $query->whereRaw("{$exprCierre} >= ?", [$desde]);

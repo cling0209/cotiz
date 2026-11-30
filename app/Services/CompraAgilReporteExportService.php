@@ -467,7 +467,7 @@ class CompraAgilReporteExportService
         }
 
         $tipoFecha = strtolower(trim((string) ($filtros['tipo_fecha'] ?? 'cierre')));
-        if (! in_array($tipoFecha, ['publicacion', 'cierre'], true)) {
+        if (! in_array($tipoFecha, ['publicacion', 'cierre', 'fecha_oc'], true)) {
             throw new RuntimeException('Tipo de fecha inválido.');
         }
     }
