@@ -558,7 +558,7 @@ class CompraAgilResultadosController extends Controller
         $response = response()->download(
             $download['path'],
             $download['filename'],
-            ['Content-Type' => 'text/csv; charset=UTF-8'],
+            ['Content-Type' => 'text/csv; charset=Windows-1252'],
         )->deleteFileAfterSend(true);
 
         $this->reporteExports->forget($jobId);

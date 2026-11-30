@@ -231,7 +231,7 @@ class CompraAgilReporteExportService
 
             fclose($out);
         }, $filename, [
-            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Type' => 'text/csv; charset=Windows-1252',
         ]);
     }
 
@@ -296,23 +296,23 @@ class CompraAgilReporteExportService
         }
 
         $this->escribirPrefijoExcelCsv($out);
-        fputcsv($out, [
+        $this->escribirFilaCsvExcel($out, [
             'Código producto',
             'Producto',
             'Proveedor seleccionado',
             'Cantidad acumulada',
             'Monto venta acumulado',
-        ], ';');
+        ]);
 
         $written = 0;
         foreach ($filas as $f) {
-            fputcsv($out, [
+            $this->escribirFilaCsvExcel($out, [
                 $f->codigo_producto,
                 $f->nombre_producto,
                 $f->proveedor_seleccionado,
                 $f->cantidad_acumulada,
                 $f->monto_venta_acumulado,
-            ], ';');
+            ]);
             $written++;
             if ($jobId !== null && $total > 0 && ($written % 50 === 0 || $written === $total)) {
                 $percent = 55 + (int) round(($written / $total) * 40);
@@ -345,7 +345,7 @@ class CompraAgilReporteExportService
         }
 
         $this->escribirPrefijoExcelCsv($out);
-        fputcsv($out, [
+        $this->escribirFilaCsvExcel($out, [
             'Número nota',
             'Número cotización',
             'Orden de compra',
@@ -356,11 +356,11 @@ class CompraAgilReporteExportService
             'Cantidad',
             'Valor',
             'Total',
-        ], ';');
+        ]);
 
         $written = 0;
         foreach ($filas as $f) {
-            fputcsv($out, [
+            $this->escribirFilaCsvExcel($out, [
                 $f->nronota,
                 $f->numero_cotizacion,
                 $f->orden_compra ?? '',
@@ -371,7 +371,7 @@ class CompraAgilReporteExportService
                 $f->cantidad,
                 $f->valor,
                 $f->total,
-            ], ';');
+            ]);
             $written++;
             if ($jobId !== null && $total > 0 && ($written % 50 === 0 || $written === $total)) {
                 $percent = 55 + (int) round(($written / $total) * 40);
@@ -424,19 +424,19 @@ class CompraAgilReporteExportService
         }
 
         $this->escribirPrefijoExcelCsv($out);
-        fputcsv($out, [
+        $this->escribirFilaCsvExcel($out, [
             'Código producto maestro',
             'Descripción maestro',
             'Producto Agile (MP)',
-        ], ';');
+        ]);
 
         $written = 0;
         foreach ($filas as $f) {
-            fputcsv($out, [
+            $this->escribirFilaCsvExcel($out, [
                 $f->prod_item ?? '',
                 $f->prod_descripcion_maestro ?? '',
                 $f->prod_descripcion_agile,
-            ], ';');
+            ]);
             $written++;
             if ($jobId !== null && $total > 0 && ($written % 200 === 0 || $written === $total)) {
                 $percent = 55 + (int) round(($written / $total) * 40);
@@ -473,15 +473,36 @@ class CompraAgilReporteExportService
     }
 
     /**
-     * BOM UTF-8 + pista de separador para que Excel (doble clic) use ";"
-     * aunque el separador regional de Windows sea la coma.
+     * Pista de separador para que Excel (doble clic) use ";".
+     * El cuerpo va en Windows-1252 (ver escribirFilaCsvExcel): con sep=;
+     * Excel suele ignorar el BOM UTF-8 y leer como ANSI, lo que rompe acentos.
      *
      * @param  resource  $out
      */
     private function escribirPrefijoExcelCsv($out): void
     {
-        fwrite($out, "\xEF\xBB\xBF");
         fwrite($out, "sep=;\r\n");
+    }
+
+    /**
+     * @param  resource  $out
+     * @param  list<mixed>  $campos
+     */
+    private function escribirFilaCsvExcel($out, array $campos): void
+    {
+        fputcsv($out, array_map(fn ($valor) => $this->aWindows1252($valor), $campos), ';');
+    }
+
+    private function aWindows1252(mixed $valor): string
+    {
+        $texto = (string) $valor;
+        if ($texto === '') {
+            return '';
+        }
+
+        $ansi = @mb_convert_encoding($texto, 'Windows-1252', 'UTF-8');
+
+        return $ansi !== false ? $ansi : $texto;
     }
 
     private function assertSupportedType(string $type): void

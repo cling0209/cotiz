@@ -3504,20 +3504,24 @@ class CompraAgilResultadosTest extends TestCase
         $csv = $this->actingAs($admin)
             ->get(route('admin.compra-agil.resultados.reportes.exportaciones.descargar', ['jobId' => $jobId]))
             ->assertOk()
-            ->assertHeader('content-type', 'text/csv; charset=UTF-8');
+            ->assertHeader('content-type', 'text/csv; charset=Windows-1252');
 
-        $this->assertStringContainsString("sep=;\r\n", $csv->getContent());
-        $this->assertStringContainsString('P001', $csv->getContent());
-        $this->assertStringContainsString('Nombre maestro P001', $csv->getContent());
-        $this->assertStringNotContainsString('Producto Agile (MP)', $csv->getContent());
-        $this->assertStringNotContainsString('GREDAS ESCOLARES DE 1 KILO', $csv->getContent());
-        $this->assertStringContainsString('5', $csv->getContent());
-        $this->assertStringContainsString('50000', $csv->getContent());
-        $this->assertStringNotContainsString('14111509', $csv->getContent());
-        $this->assertStringNotContainsString('Artículos de papelería', $csv->getContent());
-        $this->assertStringContainsString('Proveedor seleccionado', $csv->getContent());
-        $this->assertStringNotContainsString('P002', $csv->getContent());
-        $this->assertStringNotContainsString('45101903', $csv->getContent());
+        $csvBody = $csv->getContent();
+        $this->assertStringContainsString("sep=;\r\n", $csvBody);
+        $this->assertStringContainsString('P001', $csvBody);
+        $this->assertStringContainsString('Nombre maestro P001', $csvBody);
+        $this->assertStringNotContainsString('Producto Agile (MP)', $csvBody);
+        $this->assertStringNotContainsString('GREDAS ESCOLARES DE 1 KILO', $csvBody);
+        $this->assertStringContainsString('5', $csvBody);
+        $this->assertStringContainsString('50000', $csvBody);
+        $this->assertStringNotContainsString('14111509', $csvBody);
+        $this->assertStringNotContainsString(
+            mb_convert_encoding('Artículos de papelería', 'Windows-1252', 'UTF-8'),
+            $csvBody
+        );
+        $this->assertStringContainsString('Proveedor seleccionado', $csvBody);
+        $this->assertStringNotContainsString('P002', $csvBody);
+        $this->assertStringNotContainsString('45101903', $csvBody);
 
         $encolarRomulo = $this->actingAs($admin)
             ->postJson(route('admin.compra-agil.resultados.reportes.productos-ganados.generar'), [
@@ -3558,20 +3562,22 @@ class CompraAgilResultadosTest extends TestCase
             ->get(route('admin.compra-agil.resultados.reportes.exportaciones.descargar', ['jobId' => $jobDetalle]))
             ->assertOk();
 
-        $this->assertStringContainsString("sep=;\r\n", $csvDetalle->getContent());
-        $this->assertStringContainsString('Número nota', $csvDetalle->getContent());
-        $this->assertStringContainsString('Número cotización', $csvDetalle->getContent());
-        $this->assertStringContainsString('Orden de compra', $csvDetalle->getContent());
-        $this->assertStringContainsString('901', $csvDetalle->getContent());
-        $this->assertStringContainsString('901-1-COT26', $csvDetalle->getContent());
-        $this->assertStringContainsString('OC-TEST-901', $csvDetalle->getContent());
-        $this->assertStringContainsString('P001', $csvDetalle->getContent());
-        $this->assertStringContainsString('Nombre maestro P001', $csvDetalle->getContent());
-        $this->assertStringContainsString('Producto Agile (MP)', $csvDetalle->getContent());
-        $this->assertStringContainsString('GREDAS ESCOLARES DE 1 KILO', $csvDetalle->getContent());
-        $this->assertStringContainsString('50000', $csvDetalle->getContent());
-        $this->assertStringNotContainsString('14111509', $csvDetalle->getContent());
-        $this->assertStringNotContainsString('P002', $csvDetalle->getContent());
+        $detalleBody = $csvDetalle->getContent();
+        $ansi = static fn (string $s): string => mb_convert_encoding($s, 'Windows-1252', 'UTF-8');
+        $this->assertStringContainsString("sep=;\r\n", $detalleBody);
+        $this->assertStringContainsString($ansi('Número nota'), $detalleBody);
+        $this->assertStringContainsString($ansi('Número cotización'), $detalleBody);
+        $this->assertStringContainsString('Orden de compra', $detalleBody);
+        $this->assertStringContainsString('901', $detalleBody);
+        $this->assertStringContainsString('901-1-COT26', $detalleBody);
+        $this->assertStringContainsString('OC-TEST-901', $detalleBody);
+        $this->assertStringContainsString('P001', $detalleBody);
+        $this->assertStringContainsString('Nombre maestro P001', $detalleBody);
+        $this->assertStringContainsString('Producto Agile (MP)', $detalleBody);
+        $this->assertStringContainsString('GREDAS ESCOLARES DE 1 KILO', $detalleBody);
+        $this->assertStringContainsString('50000', $detalleBody);
+        $this->assertStringNotContainsString('14111509', $detalleBody);
+        $this->assertStringNotContainsString('P002', $detalleBody);
 
         $this->actingAs($admin)
             ->getJson(route('admin.compra-agil.resultados.reportes.exportaciones.estado', ['jobId' => $jobId]))
@@ -3801,19 +3807,20 @@ class CompraAgilResultadosTest extends TestCase
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString('Código producto maestro', $csv);
-        $this->assertStringContainsString('Descripción maestro', $csv);
+        $ansi = static fn (string $s): string => mb_convert_encoding($s, 'Windows-1252', 'UTF-8');
+        $this->assertStringContainsString($ansi('Código producto maestro'), $csv);
+        $this->assertStringContainsString($ansi('Descripción maestro'), $csv);
         $this->assertStringContainsString('Producto Agile (MP)', $csv);
         $this->assertStringContainsString('CALC01', $csv);
         $this->assertStringContainsString('CALCULADORA BASICA OFICINA', $csv);
         $this->assertStringContainsString('CALCULADORA ELECTRONICA 12 DIGITOS MP', $csv);
 
-        // Excel: BOM + sep=; en la 1.ª línea; encabezados en la 2.ª
+        // Excel: sep=; en la 1.ª línea; encabezados Windows-1252 en la 2.ª
         $lines = preg_split("/\r\n|\n|\r/", $csv) ?: [];
         $this->assertGreaterThanOrEqual(2, count($lines));
-        $this->assertSame("\xEF\xBB\xBFsep=;", $lines[0]);
+        $this->assertSame('sep=;', $lines[0]);
         $this->assertStringStartsWith(
-            'Código producto maestro;Descripción maestro;Producto Agile (MP)',
+            $ansi('Código producto maestro;Descripción maestro;Producto Agile (MP)'),
             trim($lines[1])
         );
     }
