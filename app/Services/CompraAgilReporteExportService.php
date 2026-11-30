@@ -295,7 +295,7 @@ class CompraAgilReporteExportService
             ]);
         }
 
-        fprintf($out, "\xEF\xBB\xBF");
+        $this->escribirPrefijoExcelCsv($out);
         fputcsv($out, [
             'Código producto',
             'Producto',
@@ -344,7 +344,7 @@ class CompraAgilReporteExportService
             ]);
         }
 
-        fprintf($out, "\xEF\xBB\xBF");
+        $this->escribirPrefijoExcelCsv($out);
         fputcsv($out, [
             'Número nota',
             'Número cotización',
@@ -423,7 +423,7 @@ class CompraAgilReporteExportService
             ]);
         }
 
-        fprintf($out, "\xEF\xBB\xBF");
+        $this->escribirPrefijoExcelCsv($out);
         fputcsv($out, [
             'Código producto maestro',
             'Descripción maestro',
@@ -470,6 +470,18 @@ class CompraAgilReporteExportService
         if (! in_array($tipoFecha, ['publicacion', 'cierre'], true)) {
             throw new RuntimeException('Tipo de fecha inválido.');
         }
+    }
+
+    /**
+     * BOM UTF-8 + pista de separador para que Excel (doble clic) use ";"
+     * aunque el separador regional de Windows sea la coma.
+     *
+     * @param  resource  $out
+     */
+    private function escribirPrefijoExcelCsv($out): void
+    {
+        fwrite($out, "\xEF\xBB\xBF");
+        fwrite($out, "sep=;\r\n");
     }
 
     private function assertSupportedType(string $type): void

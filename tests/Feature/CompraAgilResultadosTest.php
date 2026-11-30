@@ -3506,6 +3506,7 @@ class CompraAgilResultadosTest extends TestCase
             ->assertOk()
             ->assertHeader('content-type', 'text/csv; charset=UTF-8');
 
+        $this->assertStringContainsString("sep=;\r\n", $csv->getContent());
         $this->assertStringContainsString('P001', $csv->getContent());
         $this->assertStringContainsString('Nombre maestro P001', $csv->getContent());
         $this->assertStringNotContainsString('Producto Agile (MP)', $csv->getContent());
@@ -3557,6 +3558,7 @@ class CompraAgilResultadosTest extends TestCase
             ->get(route('admin.compra-agil.resultados.reportes.exportaciones.descargar', ['jobId' => $jobDetalle]))
             ->assertOk();
 
+        $this->assertStringContainsString("sep=;\r\n", $csvDetalle->getContent());
         $this->assertStringContainsString('Número nota', $csvDetalle->getContent());
         $this->assertStringContainsString('Número cotización', $csvDetalle->getContent());
         $this->assertStringContainsString('Orden de compra', $csvDetalle->getContent());
@@ -3806,9 +3808,13 @@ class CompraAgilResultadosTest extends TestCase
         $this->assertStringContainsString('CALCULADORA BASICA OFICINA', $csv);
         $this->assertStringContainsString('CALCULADORA ELECTRONICA 12 DIGITOS MP', $csv);
 
-        // Orden de columnas: código → descripción maestro → agile
-        $headerLine = strtok($csv, "\n");
-        $this->assertNotFalse($headerLine);
-        $this->assertStringStartsWith("\xEF\xBB\xBFCódigo producto maestro;Descripción maestro;Producto Agile (MP)", trim($headerLine));
+        // Excel: BOM + sep=; en la 1.ª línea; encabezados en la 2.ª
+        $lines = preg_split("/\r\n|\n|\r/", $csv) ?: [];
+        $this->assertGreaterThanOrEqual(2, count($lines));
+        $this->assertSame("\xEF\xBB\xBFsep=;", $lines[0]);
+        $this->assertStringStartsWith(
+            'Código producto maestro;Descripción maestro;Producto Agile (MP)',
+            trim($lines[1])
+        );
     }
 }
