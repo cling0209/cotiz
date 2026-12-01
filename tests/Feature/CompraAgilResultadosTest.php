@@ -3586,6 +3586,94 @@ class CompraAgilResultadosTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_reporte_productos_ganados_aceptada_cuenta_como_proveedor_del_sitio(): void
+    {
+        config([
+            'cotiz.empresa_rut' => '76.356.855-5',
+            'cotiz.reicol_rut' => '76.356.855-5',
+            'cotiz.romulo_rut' => '76.185.139-K',
+        ]);
+
+        $admin = User::factory()->create(['username' => 'admin', 'perfil' => User::PERFIL_SUPERADMIN]);
+
+        Maeprod::query()->create([
+            'prod_item' => 'ACEPT01',
+            'prod_nombre' => 'Producto aceptada sitio',
+        ]);
+
+        Nota::query()->create([
+            'nronota' => 17103,
+            'descripcion' => 'Test aceptada otro ganador MP',
+            'fecha' => '2026-11-09',
+            'usuario' => 'admin',
+            'empresa' => 'UNIVERSIDAD DE SANTIAGO DE CHILE',
+            'encargado' => '867990-840-COT26',
+            'ocompra' => '867990-858-AG26',
+            'estado' => 'aceptada',
+            'fecha_envio_oc' => '2026-11-12',
+            'nota_softland' => 97103,
+            'enviadoapi' => 0,
+            'factor_precio_venta' => 1.22,
+        ]);
+
+        NotaMpSeguimiento::query()->create([
+            'nronota' => 17103,
+            'codigo_proceso' => '867990-840-COT26',
+            'fecha_publicacion' => '2026-11-01 10:00:00',
+            'fecha_cierre' => '2026-11-10 18:00:00',
+            'resultado_propio' => 'cerrada',
+            'finalizado' => true,
+            'rut_ganador' => '76275329-4',
+            'razon_social_ganador' => 'COMERCIALIZADORA DE EQUIPAMIENTO MEDICO JOSE RODRIGO ECHEGOYEN BRAVO E',
+        ]);
+
+        NotaDetalle::query()->create([
+            'nronota' => 17103,
+            'prod_item' => 'ACEPT01',
+            'prod_valor' => 1000,
+            'cantidad' => 3,
+            'fechahora' => now(),
+            'orden' => 1,
+        ]);
+
+        NotaMpOferta::query()->create([
+            'nronota' => 17103,
+            'rut_proveedor' => '76275329-4',
+            'razon_social' => 'COMERCIALIZADORA DE EQUIPAMIENTO MEDICO JOSE RODRIGO ECHEGOYEN BRAVO E',
+            'proveedor_seleccionado' => true,
+            'monto_total' => 3000,
+            'es_propio' => false,
+        ]);
+
+        $svc = app(\App\Services\NotaMpResultadosService::class);
+        $filtrosBase = [
+            'fecha_desde' => '2026-11-01',
+            'fecha_hasta' => '2026-11-30',
+            'tipo_fecha' => 'cierre',
+        ];
+
+        $reicol = $svc->productosGanadosDetalleExportar($filtrosBase + ['ganador' => 'reicol']);
+        $this->assertCount(1, $reicol);
+        $this->assertSame(17103, (int) $reicol->first()->nronota);
+        $this->assertSame('Reicol', $reicol->first()->proveedor_seleccionado);
+
+        $otros = $svc->productosGanadosDetalleExportar($filtrosBase + ['ganador' => 'otros']);
+        $this->assertTrue($otros->where('nronota', 17103)->isEmpty());
+
+        $romulo = $svc->productosGanadosDetalleExportar($filtrosBase + ['ganador' => 'romulo']);
+        $this->assertTrue($romulo->where('nronota', 17103)->isEmpty());
+
+        $todos = $svc->productosGanadosDetalleExportar($filtrosBase + ['ganador' => 'todos']);
+        $this->assertCount(1, $todos->where('nronota', 17103));
+        $this->assertSame('Reicol', $todos->firstWhere('nronota', 17103)->proveedor_seleccionado);
+
+        $this->actingAs($admin)
+            ->get(route('admin.compra-agil.resultados.reportes'))
+            ->assertOk()
+            ->assertSee('aceptada', false)
+            ->assertSee('proveedor de esta instancia', false);
+    }
+
     public function test_reporte_productos_ganados_usa_descripcion_maestro_si_no_esta_en_maeprod(): void
     {
         config([

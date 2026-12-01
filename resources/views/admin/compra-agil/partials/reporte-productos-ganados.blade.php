@@ -13,6 +13,8 @@
             desde el detalle de la nota (<code>prod_descripcion_agile</code>).
             Filtre por cierre de publicación, publicación o fecha O/C, y por proveedor:
             <strong>Todos</strong>, <strong>Reicol</strong>, <strong>Romulo</strong> u <strong>Otros ganadores</strong>.
+            Si la cotización está <strong>aceptada</strong> en este sitio, cuenta como proveedor de esta instancia
+            (Reicol en Cotiza Reicol, Romulo en Cotiza Romulo), aunque en Mercado Público figure otro ganador.
         </p>
         <form id="form-reporte-productos-ganados" class="row g-2 align-items-end" data-no-loader>
             <div class="col-12 col-md-auto">

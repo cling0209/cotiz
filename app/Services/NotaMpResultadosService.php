@@ -3539,6 +3539,7 @@ class NotaMpResultadosService
     private function buildProductosGanadosQuery(array $filtros): \Illuminate\Database\Eloquent\Builder
     {
         $nombreProducto = $this->sqlNombreProductoReporte();
+        $exprAceptada = $this->sqlNotaAceptada('n');
 
         return $this->buildProductosGanadosBaseQuery($filtros)
             ->select([
@@ -3546,10 +3547,16 @@ class NotaMpResultadosService
                 DB::raw("{$nombreProducto} as nombre_producto"),
                 'o.rut_proveedor',
                 DB::raw('MAX(o.razon_social) as razon_social'),
+                DB::raw("({$exprAceptada}) as nota_aceptada"),
                 DB::raw('SUM(notasdetalle.cantidad) as cantidad_acumulada'),
                 DB::raw('SUM(CAST(notasdetalle.prod_valor AS BIGINT) * CAST(notasdetalle.cantidad AS BIGINT)) as monto_venta_acumulado'),
             ])
-            ->groupBy('notasdetalle.prod_item', DB::raw($nombreProducto), 'o.rut_proveedor')
+            ->groupBy(
+                'notasdetalle.prod_item',
+                DB::raw($nombreProducto),
+                'o.rut_proveedor',
+                DB::raw("({$exprAceptada})"),
+            )
             ->orderByDesc('monto_venta_acumulado')
             ->orderBy('notasdetalle.prod_item');
     }
@@ -3578,6 +3585,7 @@ class NotaMpResultadosService
                 DB::raw('(CAST(notasdetalle.prod_valor AS BIGINT) * CAST(notasdetalle.cantidad AS BIGINT)) as total'),
                 'o.rut_proveedor',
                 'o.razon_social',
+                'n.estado',
             ])
             ->orderBy('notasdetalle.nronota')
             ->orderBy('notasdetalle.orden');
@@ -3607,6 +3615,41 @@ class NotaMpResultadosService
     }
 
     /**
+     * Nota aceptada en esta instancia Cotiz = proveedor del sitio (Reicol o Romulo).
+     */
+    private function sqlNotaAceptada(string $aliasNota = 'n'): string
+    {
+        return "lower(trim(coalesce({$aliasNota}.estado, ''))) = 'aceptada'";
+    }
+
+    /**
+     * Etiqueta Reicol/Romulo según el RUT de esta instancia (cotiz.empresa_rut).
+     */
+    public function etiquetaEmpresaSitioActual(): ?string
+    {
+        $rutPropio = $this->ganador->rutEmpresaPropia();
+
+        return $rutPropio !== '' ? $this->etiquetaGanadorPorRut($rutPropio) : null;
+    }
+
+    /**
+     * True si el filtro pedido coincide con la empresa de este sitio.
+     */
+    private function filtroCoincideConSitioActual(string $ganador): bool
+    {
+        $sitio = $this->etiquetaEmpresaSitioActual();
+        if ($sitio === null) {
+            return false;
+        }
+
+        $ganador = strtolower(trim($ganador));
+        $sitioKey = strtolower($sitio);
+
+        return $ganador === $sitioKey
+            || ($ganador === 'rómulo' && $sitioKey === 'romulo');
+    }
+
+    /**
      * @param  \Illuminate\Database\Eloquent\Builder<\Illuminate\Database\Eloquent\Model>  $query
      */
     private function aplicarFiltroProveedorGrupoReporte(
@@ -3621,13 +3664,16 @@ class NotaMpResultadosService
         }
 
         $patronesGrupo = ['reicol', 'romulo', 'rómulo'];
+        $exprAceptada = $this->sqlNotaAceptada('n');
 
         if (in_array($ganador, ['otros', 'otros_ganadores'], true)) {
+            // Otros = no Reicol/Romulo por razón social MP, y no aceptada en este sitio.
             $query->where(function ($q) use ($patronesGrupo): void {
                 foreach ($patronesGrupo as $patron) {
                     $q->whereRaw('lower(coalesce(o.razon_social, \'\')) not like ?', ['%' . mb_strtolower($patron) . '%']);
                 }
             });
+            $query->whereRaw("NOT ({$exprAceptada})");
 
             return;
         }
@@ -3638,9 +3684,17 @@ class NotaMpResultadosService
             default => $patronesGrupo,
         };
 
-        $query->where(function ($q) use ($patrones): void {
-            foreach ($patrones as $patron) {
-                $q->orWhereRaw('lower(o.razon_social) like ?', ['%' . mb_strtolower($patron) . '%']);
+        $incluirAceptadasSitio = $this->filtroCoincideConSitioActual($ganador);
+
+        $query->where(function ($q) use ($patrones, $incluirAceptadasSitio, $exprAceptada): void {
+            $q->where(function ($qNombre) use ($patrones): void {
+                foreach ($patrones as $patron) {
+                    $qNombre->orWhereRaw('lower(o.razon_social) like ?', ['%' . mb_strtolower($patron) . '%']);
+                }
+            });
+            // En Reicol, aceptada cuenta como Reicol; en Romulo, como Romulo.
+            if ($incluirAceptadasSitio) {
+                $q->orWhereRaw($exprAceptada);
             }
         });
     }
@@ -3692,12 +3746,40 @@ class NotaMpResultadosService
 
     private function enriquecerFilaProductoProveedorSeleccionado(object $row): object
     {
+        $aceptada = $this->filaReporteEsNotaAceptada($row);
+        if ($aceptada) {
+            $sitio = $this->etiquetaEmpresaSitioActual();
+            if ($sitio !== null) {
+                $row->proveedor_seleccionado = $sitio;
+
+                return $row;
+            }
+        }
+
         $razon = trim((string) ($row->razon_social ?? ''));
         $row->proveedor_seleccionado = $this->etiquetaProveedorGrupoPorRazonSocial($razon !== '' ? $razon : null)
             ?? $this->etiquetaGanadorPorRut($row->rut_proveedor ?? null)
             ?? ($razon !== '' ? $razon : '—');
 
         return $row;
+    }
+
+    private function filaReporteEsNotaAceptada(object $row): bool
+    {
+        if (array_key_exists('nota_aceptada', (array) $row) || isset($row->nota_aceptada)) {
+            $flag = $row->nota_aceptada;
+            if (is_bool($flag)) {
+                return $flag;
+            }
+            if (is_int($flag) || is_float($flag)) {
+                return (int) $flag === 1;
+            }
+            $flagStr = strtolower(trim((string) $flag));
+
+            return in_array($flagStr, ['1', 't', 'true', 'yes'], true);
+        }
+
+        return strtolower(trim((string) ($row->estado ?? ''))) === 'aceptada';
     }
 
     private function etiquetaProveedorGrupoPorRazonSocial(?string $razonSocial): ?string
