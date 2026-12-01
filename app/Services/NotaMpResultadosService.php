@@ -3504,7 +3504,7 @@ class NotaMpResultadosService
             ->whereRaw("upper(trim(notasdetalle.prod_item)) NOT LIKE 'NOK-%'");
 
         $this->aplicarFiltroCodigoCaEnNotas($query, 'n.encargado');
-        $this->aplicarFiltroProveedorGrupoReporte($query, $filtros['ganador'] ?? 'ambos');
+        $this->aplicarFiltroProveedorGrupoReporte($query, $filtros['ganador'] ?? 'todos');
         $this->aplicarFiltroFechaProductosGanados($query, $filtros);
 
         return $query;
@@ -3614,10 +3614,28 @@ class NotaMpResultadosService
         string $ganador,
     ): void {
         $ganador = strtolower(trim($ganador));
+
+        // Todos (y legacy "ambos"): cualquier proveedor seleccionado.
+        if (in_array($ganador, ['todos', 'ambos', ''], true)) {
+            return;
+        }
+
+        $patronesGrupo = ['reicol', 'romulo', 'rómulo'];
+
+        if (in_array($ganador, ['otros', 'otros_ganadores'], true)) {
+            $query->where(function ($q) use ($patronesGrupo): void {
+                foreach ($patronesGrupo as $patron) {
+                    $q->whereRaw('lower(coalesce(o.razon_social, \'\')) not like ?', ['%' . mb_strtolower($patron) . '%']);
+                }
+            });
+
+            return;
+        }
+
         $patrones = match ($ganador) {
             'reicol' => ['reicol'],
             'romulo', 'rómulo' => ['romulo', 'rómulo'],
-            default => ['reicol', 'romulo', 'rómulo'],
+            default => $patronesGrupo,
         };
 
         $query->where(function ($q) use ($patrones): void {
@@ -3674,9 +3692,10 @@ class NotaMpResultadosService
 
     private function enriquecerFilaProductoProveedorSeleccionado(object $row): object
     {
-        $row->proveedor_seleccionado = $this->etiquetaProveedorGrupoPorRazonSocial($row->razon_social ?? null)
+        $razon = trim((string) ($row->razon_social ?? ''));
+        $row->proveedor_seleccionado = $this->etiquetaProveedorGrupoPorRazonSocial($razon !== '' ? $razon : null)
             ?? $this->etiquetaGanadorPorRut($row->rut_proveedor ?? null)
-            ?? '—';
+            ?? ($razon !== '' ? $razon : '—');
 
         return $row;
     }

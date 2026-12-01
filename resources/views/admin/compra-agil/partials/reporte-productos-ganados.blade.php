@@ -2,16 +2,17 @@
     <div class="card-header py-2">
         <h2 class="h6 mb-0">
             <span class="badge text-bg-secondary me-1">1</span>
-            Productos proveedor seleccionado Reicol / Romulo
+            Productos proveedor seleccionado
         </h2>
     </div>
     <div class="card-body py-3">
         <p class="small text-muted mb-3">
-            Productos de procesos con seguimiento <strong>Cerrada</strong> y proveedor Reicol/Romulo.
+            Productos de procesos con seguimiento <strong>Cerrada</strong> y proveedor seleccionado.
             Código, cantidad y monto desde el detalle de la cotización; nombre desde el maestro de productos.
             En formato <strong>Detalle</strong> también incluye el producto Agile (MP)
             desde el detalle de la nota (<code>prod_descripcion_agile</code>).
-            Filtre por fecha de cierre de publicación, de publicación del proceso o de envío O/C (fecha Envío OC de la cotización).
+            Filtre por cierre de publicación, publicación o fecha O/C, y por proveedor:
+            <strong>Todos</strong>, <strong>Reicol</strong>, <strong>Romulo</strong> u <strong>Otros ganadores</strong>.
         </p>
         <form id="form-reporte-productos-ganados" class="row g-2 align-items-end" data-no-loader>
             <div class="col-12 col-md-auto">
@@ -35,10 +36,11 @@
             </div>
             <div class="col-auto">
                 <label for="pg-ganador" class="form-label small mb-0">Proveedor seleccionado</label>
-                <select class="form-select form-select-sm" id="pg-ganador" name="ganador" style="width:9rem">
-                    <option value="ambos" selected>Ambos</option>
+                <select class="form-select form-select-sm" id="pg-ganador" name="ganador" style="width:11rem">
+                    <option value="todos" selected>Todos</option>
                     <option value="reicol">Reicol</option>
                     <option value="romulo">Romulo</option>
+                    <option value="otros">Otros ganadores</option>
                 </select>
             </div>
             <div class="col-12 col-md-auto">
@@ -194,7 +196,7 @@
                 downloadLink.textContent = data.filename || 'Descargar CSV';
                 listo.classList.remove('d-none');
                 if ((data.row_count ?? 0) === 0) {
-                    vacio.textContent = 'No hay productos para los filtros aplicados (seguimiento Cerrada y proveedor Reicol/Romulo).';
+                    vacio.textContent = 'No hay productos para los filtros aplicados (seguimiento Cerrada y proveedor seleccionado).';
                     vacio.classList.remove('d-none');
                     if (listoTexto) listoTexto.textContent = 'CSV generado (sin filas):';
                 } else if (listoTexto) {

@@ -489,7 +489,7 @@ class CompraAgilResultadosController extends Controller
     {
         $filtros = $request->only(['fecha_desde', 'fecha_hasta', 'ganador', 'tipo_fecha']);
         if (! $request->has('ganador')) {
-            $filtros['ganador'] = 'ambos';
+            $filtros['ganador'] = 'todos';
         }
         if (! $request->filled('tipo_fecha')) {
             $filtros['tipo_fecha'] = 'cierre';
