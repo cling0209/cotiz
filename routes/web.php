@@ -73,6 +73,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('cotizaciones/export/sin-codigo-softland', [CotizacionListadoController::class, 'exportSinCodigoSoftland'])->name('cotizaciones.export.sin-codigo-softland');
         Route::get('cotizaciones/export/detalle-sin-codigo-softland', [CotizacionListadoController::class, 'exportDetalleSinCodigoSoftland'])->name('cotizaciones.export.detalle-sin-codigo-softland');
         Route::get('cotizaciones/export/aceptadas', [CotizacionListadoController::class, 'exportAceptadas'])->name('cotizaciones.export.aceptadas');
+        Route::get('cotizaciones/export/despachos-oc', [CotizacionListadoController::class, 'exportDespachosOc'])->name('cotizaciones.export.despachos-oc');
         Route::get('cotizaciones/export/aceptadas-totales-producto', [CotizacionListadoController::class, 'exportAceptadasTotalesPorProducto'])->name('cotizaciones.export.aceptadas-totales-producto');
         Route::get('cotizaciones/export/aceptadas-detalle-producto', [CotizacionListadoController::class, 'exportAceptadasDetallePorProducto'])->name('cotizaciones.export.aceptadas-detalle-producto');
         Route::match(['get', 'post'], 'cotizaciones/nueva', [CotizacionController::class, 'create'])->name('cotizaciones.create');

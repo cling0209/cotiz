@@ -102,6 +102,11 @@ class Nota extends Model
         return $this->hasOne(NotaMpSeguimiento::class, 'nronota', 'nronota');
     }
 
+    public function despacho(): HasOne
+    {
+        return $this->hasOne(NotaDespacho::class, 'nronota', 'nronota');
+    }
+
     /** Código OC manual; si está vacío, el resuelto desde Mercado Público. */
     public function ocompraEfectiva(): string
     {

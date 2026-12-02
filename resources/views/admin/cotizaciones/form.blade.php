@@ -210,6 +210,56 @@
                     <th>Comuna</th>
                     <td colspan="3"><input type="text" name="comuna" id="comuna" maxlength="120" value="{{ old('comuna', $nota->comuna) }}" placeholder="Comuna de entrega"></td>
                 </tr>
+                @if($nota->exists && $nota->estaAceptada())
+                @php
+                    $despacho = $nota->despacho;
+                    $estadoEntregaActual = old('estado_entrega', $despacho?->estado_entrega);
+                @endphp
+                <tr>
+                    <th colspan="6" class="bg-light">Despacho / entrega (reporte OC)</th>
+                </tr>
+                <tr>
+                    <th>Orden de env&iacute;o</th>
+                    <td>
+                        <input type="text" name="orden_envio" id="orden_envio" maxlength="80"
+                            value="{{ old('orden_envio', $despacho?->orden_envio) }}"
+                            placeholder="Tracking / SANTIAGO / transporte">
+                    </td>
+                    <th>Factura / gu&iacute;a</th>
+                    <td>
+                        <input type="text" name="factura_guia" id="factura_guia" maxlength="120"
+                            value="{{ old('factura_guia', $despacho?->factura_guia) }}"
+                            placeholder="FA / G-xxx">
+                    </td>
+                    <th>Bultos</th>
+                    <td>
+                        <input type="number" name="bultos" id="bultos" min="0" max="99999"
+                            value="{{ old('bultos', $despacho?->bultos) }}">
+                    </td>
+                </tr>
+                <tr>
+                    <th>Estado entrega</th>
+                    <td>
+                        <select name="estado_entrega" id="estado_entrega" class="form-select form-select-sm">
+                            <option value="">—</option>
+                            @foreach(($estadosEntregaDespacho ?? []) as $estadoOpt)
+                                <option value="{{ $estadoOpt }}" @selected($estadoEntregaActual === $estadoOpt)>{{ $estadoOpt }}</option>
+                            @endforeach
+                        </select>
+                    </td>
+                    <th>Fecha entrega real</th>
+                    <td>
+                        <input type="date" name="fecha_entrega_real" id="fecha_entrega_real"
+                            value="{{ old('fecha_entrega_real', $despacho?->fecha_entrega_real?->format('Y-m-d')) }}">
+                    </td>
+                    <th>Obs. entrega</th>
+                    <td>
+                        <input type="text" name="observaciones_entrega" id="observaciones_entrega" maxlength="500"
+                            value="{{ old('observaciones_entrega', $despacho?->observaciones_entrega) }}"
+                            placeholder="Recibido por…">
+                    </td>
+                </tr>
+                @endif
                 <tr>
                     <th>Obs. ejecutivo</th>
                     <td colspan="5">
@@ -1276,6 +1326,14 @@ window.COTIZ_PDFJS_WORKER_URL = @json(asset('js/pdf.worker.min.js?v=1'));
         };
         if (factorInput && String(factorInput.value || '').trim() !== '') {
             payload.factor_precio_venta = factorInput.value;
+        }
+        if (form?.querySelector('[name="orden_envio"]')) {
+            payload.orden_envio = val('orden_envio');
+            payload.factura_guia = val('factura_guia');
+            payload.bultos = val('bultos') !== '' ? parseInt(val('bultos'), 10) : null;
+            payload.estado_entrega = val('estado_entrega');
+            payload.fecha_entrega_real = val('fecha_entrega_real') || null;
+            payload.observaciones_entrega = val('observaciones_entrega');
         }
         return payload;
     }

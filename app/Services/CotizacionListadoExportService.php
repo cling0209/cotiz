@@ -225,6 +225,132 @@ class CotizacionListadoExportService
     }
 
     /**
+     * Reporte operativo tipo OC_ENERO: aceptadas + despacho.
+     *
+     * @param  array{fechadesde?: ?string, fechahasta?: ?string}  $filtros
+     */
+    public function respuestaDespachosOcCsv(array $filtros = []): StreamedResponse
+    {
+        $nombre = 'oc_despachos_'.now()->format('d-m-Y_His').'.csv';
+        $empresaReporte = $this->etiquetaEmpresaReporte();
+
+        return response()->streamDownload(function () use ($filtros, $empresaReporte) {
+            $out = fopen('php://output', 'w');
+            if ($out === false) {
+                return;
+            }
+
+            fwrite($out, "\xEF\xBB\xBF");
+
+            fputcsv($out, [
+                'FECHA',
+                'EMPRESA',
+                'N° OC',
+                'NV',
+                'N° COT-INTERNA',
+                'N° COT-CA',
+                'FECHA DE SALIDA',
+                'ORDEN DE ENVIO',
+                'FACTURA/GUIA',
+                'CLIENTE',
+                'REGION',
+                'COMUNA',
+                'DIRECCION',
+                'BULTOS',
+                'VALOR',
+                'ESTADO DE ENTREGA',
+                'FECHA DE ENTREGA',
+                'OBSERVACIONES DE ENTREGA',
+                'EJECUTIVO',
+            ], ';');
+
+            $query = DB::table('notas as n')
+                ->leftJoin('nota_mp_seguimientos as seg', 'seg.nronota', '=', 'n.nronota')
+                ->leftJoin('nota_despachos as d', 'd.nronota', '=', 'n.nronota')
+                ->leftJoinSub(
+                    DB::table('notasdetalle')
+                        ->selectRaw('nronota, COALESCE(SUM(CAST(prod_valor AS BIGINT) * CAST(cantidad AS BIGINT)), 0) AS total')
+                        ->groupBy('nronota'),
+                    'nd_tot',
+                    'nd_tot.nronota',
+                    '=',
+                    'n.nronota'
+                )
+                ->whereRaw("LOWER(COALESCE(n.estado, '')) = 'aceptada'");
+
+            $this->aplicarFiltroFechaListado($query, $filtros);
+
+            $rows = $query
+                ->orderByDesc('n.nronota')
+                ->limit(10000)
+                ->get([
+                    'n.fecha',
+                    'n.nota_softland',
+                    'n.nronota',
+                    'n.encargado',
+                    'n.fecha_envio_oc',
+                    'n.empresa',
+                    'n.nombre_region',
+                    'n.comuna',
+                    'n.direccion_entrega',
+                    'n.usuario',
+                    DB::raw(self::SQL_OCOMPRA_EFECTIVA.' as orden_compra'),
+                    DB::raw('COALESCE(nd_tot.total, 0) AS total'),
+                    'd.orden_envio',
+                    'd.factura_guia',
+                    'd.bultos',
+                    'd.estado_entrega',
+                    'd.fecha_entrega_real',
+                    'd.observaciones_entrega',
+                ]);
+
+            foreach ($rows as $row) {
+                fputcsv($out, [
+                    $row->fecha ? date('d/m/Y', strtotime((string) $row->fecha)) : '',
+                    $empresaReporte,
+                    $row->orden_compra ?? '',
+                    $row->nota_softland ?: '',
+                    $row->nronota,
+                    $row->encargado ?? '',
+                    $row->fecha_envio_oc ? date('d/m/Y', strtotime((string) $row->fecha_envio_oc)) : '',
+                    $row->orden_envio ?? '',
+                    $row->factura_guia ?? '',
+                    $row->empresa ?? '',
+                    $row->nombre_region ?? '',
+                    $row->comuna ?? '',
+                    $row->direccion_entrega ?? '',
+                    $row->bultos ?? '',
+                    (int) $row->total,
+                    $row->estado_entrega ?? '',
+                    $row->fecha_entrega_real ? date('d/m/Y', strtotime((string) $row->fecha_entrega_real)) : '',
+                    $row->observaciones_entrega ?? '',
+                    $row->usuario ?? '',
+                ], ';');
+            }
+
+            fclose($out);
+        }, $nombre, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    /** ROMULO / REICOL según RUT de la instancia. */
+    private function etiquetaEmpresaReporte(): string
+    {
+        $normalizar = static function (?string $rut): string {
+            return strtoupper(preg_replace('/[^0-9Kk]/', '', (string) $rut) ?? '');
+        };
+
+        $empresa = $normalizar((string) config('cotiz.empresa_rut'));
+        $romulo = $normalizar((string) config('cotiz.romulo_rut'));
+        if ($empresa !== '' && $romulo !== '' && $empresa === $romulo) {
+            return 'ROMULO';
+        }
+
+        return 'REICOL';
+    }
+
+    /**
      * @param  array{fechadesde?: ?string, fechahasta?: ?string}  $filtros
      */
     public function respuestaAceptadasTotalesPorProductoCsv(array $filtros = []): StreamedResponse

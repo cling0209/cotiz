@@ -117,7 +117,7 @@ class CotizacionController extends Controller
         }
 
         // Sin eager load de detalle/producto: lineasDeNota() ya los resuelve en lote.
-        $nota = Nota::query()->with('mpSeguimiento')->find($nronota);
+        $nota = Nota::query()->with(['mpSeguimiento', 'despacho'])->find($nronota);
 
         if (! $nota) {
             return $this->notaNoEncontrada($nronota);
@@ -192,6 +192,7 @@ class CotizacionController extends Controller
             'mostrarSoftland' => $request->user()->isSuperAdmin(),
             'puedeEditarObservacionEjecutivo' => $this->puedeEditarObservacionEjecutivo($request, $nota),
             'puedeEditarOcompraYFechaEnvioOc' => $this->puedeEditarOcompraYFechaEnvioOc($request),
+            'estadosEntregaDespacho' => \App\Models\NotaDespacho::ESTADOS_ENTREGA,
             'observacionesOrganismo' => $this->organismoObservacion->observacionesParaRut($nota->rutempresa),
         ]);
     }
@@ -453,6 +454,7 @@ class CotizacionController extends Controller
 
         try {
             $this->notaService->modificarCabecera($nota, $datos, $request->user()->username);
+            $this->notaService->guardarDespachoSiPresente($nota->fresh(), $datos, $request->user()->username);
         } catch (RuntimeException $e) {
             return back()->withInput()->withErrors(['encargado' => $e->getMessage()]);
         } catch (\InvalidArgumentException $e) {
@@ -526,6 +528,7 @@ class CotizacionController extends Controller
 
         try {
             $this->notaService->modificarCabecera($nota, $datos, $request->user()->username);
+            $this->notaService->guardarDespachoSiPresente($nota->fresh(), $datos, $request->user()->username);
         } catch (RuntimeException $e) {
             return response()->json([
                 'error' => $e->getMessage(),
@@ -1650,6 +1653,12 @@ class CotizacionController extends Controller
             'comuna' => ['nullable', 'string', 'max:120'],
             'observacion_ejecutivo' => ['nullable', 'string', 'max:5000'],
             'fecha_envio_oc' => ['nullable', 'date'],
+            'orden_envio' => ['nullable', 'string', 'max:80'],
+            'factura_guia' => ['nullable', 'string', 'max:120'],
+            'bultos' => ['nullable', 'integer', 'min:0', 'max:99999'],
+            'estado_entrega' => ['nullable', 'string', 'max:60'],
+            'fecha_entrega_real' => ['nullable', 'date'],
+            'observaciones_entrega' => ['nullable', 'string', 'max:500'],
         ];
     }
 

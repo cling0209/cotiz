@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Nota;
+use App\Models\NotaDespacho;
 use Illuminate\Support\Facades\DB;
 
 class NotaService
@@ -427,6 +428,76 @@ class NotaService
         );
 
         return $nota->fresh();
+    }
+
+    /**
+     * Upsert de despacho/entrega operativa (reporte OC).
+     * Solo persiste si viene al menos una clave de despacho en $datos.
+     *
+     * @param  array<string, mixed>  $datos
+     */
+    public function guardarDespachoSiPresente(Nota $nota, array $datos, ?string $usuarioModifica = null): void
+    {
+        $claves = [
+            'orden_envio',
+            'factura_guia',
+            'bultos',
+            'estado_entrega',
+            'fecha_entrega_real',
+            'observaciones_entrega',
+        ];
+        if ((int) $nota->nronota <= 0) {
+            return;
+        }
+        $hayClave = false;
+        foreach ($claves as $clave) {
+            if (array_key_exists($clave, $datos)) {
+                $hayClave = true;
+                break;
+            }
+        }
+        if (! $hayClave) {
+            return;
+        }
+
+        $despacho = NotaDespacho::query()->firstOrNew(['nronota' => (int) $nota->nronota]);
+
+        if (array_key_exists('orden_envio', $datos)) {
+            $v = mb_substr(trim((string) $datos['orden_envio']), 0, 80);
+            $despacho->orden_envio = $v !== '' ? $v : null;
+        }
+        if (array_key_exists('factura_guia', $datos)) {
+            $v = mb_substr(trim((string) $datos['factura_guia']), 0, 120);
+            $despacho->factura_guia = $v !== '' ? $v : null;
+        }
+        if (array_key_exists('bultos', $datos)) {
+            $despacho->bultos = ($datos['bultos'] === null || $datos['bultos'] === '')
+                ? null
+                : max(0, (int) $datos['bultos']);
+        }
+        if (array_key_exists('estado_entrega', $datos)) {
+            $estado = mb_strtoupper(trim((string) $datos['estado_entrega']));
+            if ($estado === '') {
+                $despacho->estado_entrega = null;
+            } elseif (! in_array($estado, NotaDespacho::ESTADOS_ENTREGA, true)) {
+                throw new \InvalidArgumentException('Estado de entrega no válido.');
+            } else {
+                $despacho->estado_entrega = $estado;
+            }
+        }
+        if (array_key_exists('fecha_entrega_real', $datos)) {
+            $despacho->fecha_entrega_real = $datos['fecha_entrega_real']
+                ? Nota::normalizarFechaEnvioOcManual($datos['fecha_entrega_real'])
+                : null;
+        }
+        if (array_key_exists('observaciones_entrega', $datos)) {
+            $v = mb_substr(trim((string) $datos['observaciones_entrega']), 0, 500);
+            $despacho->observaciones_entrega = $v !== '' ? $v : null;
+        }
+
+        $usuario = trim((string) ($usuarioModifica ?? ''));
+        $despacho->actualizado_por = $usuario !== '' ? mb_substr($usuario, 0, 50) : null;
+        $despacho->save();
     }
 
     public function validarNumeroCotizacion(Nota $nota, ?string $encargado = null): ?string

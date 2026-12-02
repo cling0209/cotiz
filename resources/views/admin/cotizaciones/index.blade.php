@@ -397,6 +397,10 @@ $filtros,
             <a href="{{ route('admin.cotizaciones.export.aceptadas', $exportFechaQuery) }}" class="btn btn-secondary btn-sm">
                 Descargar aceptadas
             </a>
+            <a href="{{ route('admin.cotizaciones.export.despachos-oc', $exportFechaQuery) }}" class="btn btn-secondary btn-sm" data-no-loader
+                title="Reporte operativo OC + despacho (según fechas del listado)">
+                Descargar OC / despachos
+            </a>
             <a href="{{ route('admin.cotizaciones.export.aceptadas-totales-producto', $exportFechaQuery) }}" class="btn btn-secondary btn-sm" data-no-loader
                 title="Totales acumulados por producto de cotizaciones aceptadas (según fechas del listado)">
                 Descargar aceptadas totales por producto
