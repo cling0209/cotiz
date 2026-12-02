@@ -259,6 +259,69 @@
                             placeholder="Recibido por…">
                     </td>
                 </tr>
+                <tr>
+                    <th colspan="6" class="bg-light">Reporte OC (NETO / papeles)</th>
+                </tr>
+                <tr>
+                    <th>Neto resma</th>
+                    <td>
+                        <input type="number" name="neto_resma" id="neto_resma" min="0"
+                            value="{{ old('neto_resma', $despacho?->neto_resma) }}">
+                    </td>
+                    <th>Monto anulada</th>
+                    <td>
+                        <input type="number" name="monto_anulada" id="monto_anulada" min="0"
+                            value="{{ old('monto_anulada', $despacho?->monto_anulada) }}"
+                            placeholder="Si estado ANULADA y vacío = NETO">
+                    </td>
+                    <th>Sin comisi&oacute;n</th>
+                    <td>
+                        <input type="number" name="sin_comision" id="sin_comision" min="0"
+                            value="{{ old('sin_comision', $despacho?->sin_comision) }}">
+                    </td>
+                </tr>
+                <tr>
+                    <th>Obs. reporte</th>
+                    <td colspan="5">
+                        <input type="text" name="observaciones_reporte" id="observaciones_reporte" maxlength="500"
+                            value="{{ old('observaciones_reporte', $despacho?->observaciones_reporte) }}"
+                            placeholder="Observaciones del Excel OC (columna Z)">
+                    </td>
+                </tr>
+                <tr>
+                    <th>Papel fotogr&aacute;fico</th>
+                    <td>
+                        <input type="number" name="papel_fotografico" id="papel_fotografico" min="0"
+                            value="{{ old('papel_fotografico', $despacho?->papel_fotografico) }}" placeholder="Precio">
+                    </td>
+                    <th>Cant. fotogr&aacute;fico</th>
+                    <td>
+                        <input type="number" name="papel_fotografico_cant" id="papel_fotografico_cant" min="0"
+                            value="{{ old('papel_fotografico_cant', $despacho?->papel_fotografico_cant) }}">
+                    </td>
+                    <th>Papel adhesivo</th>
+                    <td>
+                        <input type="number" name="papel_adhesivo" id="papel_adhesivo" min="0"
+                            value="{{ old('papel_adhesivo', $despacho?->papel_adhesivo) }}" placeholder="Precio">
+                    </td>
+                </tr>
+                <tr>
+                    <th>Cant. adhesivo</th>
+                    <td>
+                        <input type="number" name="papel_adhesivo_cant" id="papel_adhesivo_cant" min="0"
+                            value="{{ old('papel_adhesivo_cant', $despacho?->papel_adhesivo_cant) }}">
+                    </td>
+                    <th>Papel magn&eacute;tico</th>
+                    <td>
+                        <input type="number" name="papel_magnetico" id="papel_magnetico" min="0"
+                            value="{{ old('papel_magnetico', $despacho?->papel_magnetico) }}" placeholder="Precio">
+                    </td>
+                    <th>Cant. magn&eacute;tico</th>
+                    <td>
+                        <input type="number" name="papel_magnetico_cant" id="papel_magnetico_cant" min="0"
+                            value="{{ old('papel_magnetico_cant', $despacho?->papel_magnetico_cant) }}">
+                    </td>
+                </tr>
                 @endif
                 <tr>
                     <th>Obs. ejecutivo</th>
@@ -1328,12 +1391,23 @@ window.COTIZ_PDFJS_WORKER_URL = @json(asset('js/pdf.worker.min.js?v=1'));
             payload.factor_precio_venta = factorInput.value;
         }
         if (form?.querySelector('[name="orden_envio"]')) {
+            const intOrNull = (name) => val(name) !== '' ? parseInt(val(name), 10) : null;
             payload.orden_envio = val('orden_envio');
             payload.factura_guia = val('factura_guia');
-            payload.bultos = val('bultos') !== '' ? parseInt(val('bultos'), 10) : null;
+            payload.bultos = intOrNull('bultos');
             payload.estado_entrega = val('estado_entrega');
             payload.fecha_entrega_real = val('fecha_entrega_real') || null;
             payload.observaciones_entrega = val('observaciones_entrega');
+            payload.neto_resma = intOrNull('neto_resma');
+            payload.monto_anulada = intOrNull('monto_anulada');
+            payload.sin_comision = intOrNull('sin_comision');
+            payload.observaciones_reporte = val('observaciones_reporte');
+            payload.papel_fotografico = intOrNull('papel_fotografico');
+            payload.papel_fotografico_cant = intOrNull('papel_fotografico_cant');
+            payload.papel_adhesivo = intOrNull('papel_adhesivo');
+            payload.papel_adhesivo_cant = intOrNull('papel_adhesivo_cant');
+            payload.papel_magnetico = intOrNull('papel_magnetico');
+            payload.papel_magnetico_cant = intOrNull('papel_magnetico_cant');
         }
         return payload;
     }

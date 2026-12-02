@@ -35,6 +35,16 @@ class NotaDespacho extends Model
         'estado_entrega',
         'fecha_entrega_real',
         'observaciones_entrega',
+        'neto_resma',
+        'monto_anulada',
+        'sin_comision',
+        'observaciones_reporte',
+        'papel_fotografico',
+        'papel_fotografico_cant',
+        'papel_adhesivo',
+        'papel_adhesivo_cant',
+        'papel_magnetico',
+        'papel_magnetico_cant',
         'actualizado_por',
     ];
 
@@ -44,6 +54,15 @@ class NotaDespacho extends Model
             'nronota' => 'integer',
             'bultos' => 'integer',
             'fecha_entrega_real' => 'date',
+            'neto_resma' => 'integer',
+            'monto_anulada' => 'integer',
+            'sin_comision' => 'integer',
+            'papel_fotografico' => 'integer',
+            'papel_fotografico_cant' => 'integer',
+            'papel_adhesivo' => 'integer',
+            'papel_adhesivo_cant' => 'integer',
+            'papel_magnetico' => 'integer',
+            'papel_magnetico_cant' => 'integer',
         ];
     }
 

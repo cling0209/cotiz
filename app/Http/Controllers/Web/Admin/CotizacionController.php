@@ -1659,6 +1659,16 @@ class CotizacionController extends Controller
             'estado_entrega' => ['nullable', 'string', 'max:60'],
             'fecha_entrega_real' => ['nullable', 'date'],
             'observaciones_entrega' => ['nullable', 'string', 'max:500'],
+            'neto_resma' => ['nullable', 'integer', 'min:0'],
+            'monto_anulada' => ['nullable', 'integer', 'min:0'],
+            'sin_comision' => ['nullable', 'integer', 'min:0'],
+            'observaciones_reporte' => ['nullable', 'string', 'max:500'],
+            'papel_fotografico' => ['nullable', 'integer', 'min:0'],
+            'papel_fotografico_cant' => ['nullable', 'integer', 'min:0', 'max:99999'],
+            'papel_adhesivo' => ['nullable', 'integer', 'min:0'],
+            'papel_adhesivo_cant' => ['nullable', 'integer', 'min:0', 'max:99999'],
+            'papel_magnetico' => ['nullable', 'integer', 'min:0'],
+            'papel_magnetico_cant' => ['nullable', 'integer', 'min:0', 'max:99999'],
         ];
     }
 

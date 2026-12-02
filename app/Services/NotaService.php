@@ -445,6 +445,16 @@ class NotaService
             'estado_entrega',
             'fecha_entrega_real',
             'observaciones_entrega',
+            'neto_resma',
+            'monto_anulada',
+            'sin_comision',
+            'observaciones_reporte',
+            'papel_fotografico',
+            'papel_fotografico_cant',
+            'papel_adhesivo',
+            'papel_adhesivo_cant',
+            'papel_magnetico',
+            'papel_magnetico_cant',
         ];
         if ((int) $nota->nronota <= 0) {
             return;
@@ -462,19 +472,9 @@ class NotaService
 
         $despacho = NotaDespacho::query()->firstOrNew(['nronota' => (int) $nota->nronota]);
 
-        if (array_key_exists('orden_envio', $datos)) {
-            $v = mb_substr(trim((string) $datos['orden_envio']), 0, 80);
-            $despacho->orden_envio = $v !== '' ? $v : null;
-        }
-        if (array_key_exists('factura_guia', $datos)) {
-            $v = mb_substr(trim((string) $datos['factura_guia']), 0, 120);
-            $despacho->factura_guia = $v !== '' ? $v : null;
-        }
-        if (array_key_exists('bultos', $datos)) {
-            $despacho->bultos = ($datos['bultos'] === null || $datos['bultos'] === '')
-                ? null
-                : max(0, (int) $datos['bultos']);
-        }
+        $this->asignarTextoDespacho($despacho, $datos, 'orden_envio', 80);
+        $this->asignarTextoDespacho($despacho, $datos, 'factura_guia', 120);
+        $this->asignarEnteroDespacho($despacho, $datos, 'bultos');
         if (array_key_exists('estado_entrega', $datos)) {
             $estado = mb_strtoupper(trim((string) $datos['estado_entrega']));
             if ($estado === '') {
@@ -490,14 +490,46 @@ class NotaService
                 ? Nota::normalizarFechaEnvioOcManual($datos['fecha_entrega_real'])
                 : null;
         }
-        if (array_key_exists('observaciones_entrega', $datos)) {
-            $v = mb_substr(trim((string) $datos['observaciones_entrega']), 0, 500);
-            $despacho->observaciones_entrega = $v !== '' ? $v : null;
-        }
+        $this->asignarTextoDespacho($despacho, $datos, 'observaciones_entrega', 500);
+        $this->asignarEnteroDespacho($despacho, $datos, 'neto_resma');
+        $this->asignarEnteroDespacho($despacho, $datos, 'monto_anulada');
+        $this->asignarEnteroDespacho($despacho, $datos, 'sin_comision');
+        $this->asignarTextoDespacho($despacho, $datos, 'observaciones_reporte', 500);
+        $this->asignarEnteroDespacho($despacho, $datos, 'papel_fotografico');
+        $this->asignarEnteroDespacho($despacho, $datos, 'papel_fotografico_cant');
+        $this->asignarEnteroDespacho($despacho, $datos, 'papel_adhesivo');
+        $this->asignarEnteroDespacho($despacho, $datos, 'papel_adhesivo_cant');
+        $this->asignarEnteroDespacho($despacho, $datos, 'papel_magnetico');
+        $this->asignarEnteroDespacho($despacho, $datos, 'papel_magnetico_cant');
 
         $usuario = trim((string) ($usuarioModifica ?? ''));
         $despacho->actualizado_por = $usuario !== '' ? mb_substr($usuario, 0, 50) : null;
         $despacho->save();
+    }
+
+    /**
+     * @param  array<string, mixed>  $datos
+     */
+    private function asignarTextoDespacho(NotaDespacho $despacho, array $datos, string $campo, int $max): void
+    {
+        if (! array_key_exists($campo, $datos)) {
+            return;
+        }
+        $v = mb_substr(trim((string) $datos[$campo]), 0, $max);
+        $despacho->{$campo} = $v !== '' ? $v : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $datos
+     */
+    private function asignarEnteroDespacho(NotaDespacho $despacho, array $datos, string $campo): void
+    {
+        if (! array_key_exists($campo, $datos)) {
+            return;
+        }
+        $despacho->{$campo} = ($datos[$campo] === null || $datos[$campo] === '')
+            ? null
+            : max(0, (int) $datos[$campo]);
     }
 
     public function validarNumeroCotizacion(Nota $nota, ?string $encargado = null): ?string

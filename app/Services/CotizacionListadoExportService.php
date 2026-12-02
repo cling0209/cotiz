@@ -262,6 +262,20 @@ class CotizacionListadoExportService
                 'FECHA DE ENTREGA',
                 'OBSERVACIONES DE ENTREGA',
                 'EJECUTIVO',
+                'NETO',
+                'NETO RESMA',
+                'ANULADA',
+                'SIN COMICCION',
+                'TOTAL NETO',
+                '% COTIZACCION',
+                'OBSERVACIONES',
+                'PAPEL FOTOGRAFICO',
+                'CANTIDAD',
+                'PAPEL ADHESIVO',
+                'CANTIDAD ',
+                'PAPEL MAGNETICO ',
+                'CANTIADAD',
+                'TOTAL',
             ], ';');
 
             $query = DB::table('notas as n')
@@ -294,6 +308,7 @@ class CotizacionListadoExportService
                     'n.comuna',
                     'n.direccion_entrega',
                     'n.usuario',
+                    'n.factor_precio_venta',
                     DB::raw(self::SQL_OCOMPRA_EFECTIVA.' as orden_compra'),
                     DB::raw('COALESCE(nd_tot.total, 0) AS total'),
                     'd.orden_envio',
@@ -302,9 +317,39 @@ class CotizacionListadoExportService
                     'd.estado_entrega',
                     'd.fecha_entrega_real',
                     'd.observaciones_entrega',
+                    'd.neto_resma',
+                    'd.monto_anulada',
+                    'd.sin_comision',
+                    'd.observaciones_reporte',
+                    'd.papel_fotografico',
+                    'd.papel_fotografico_cant',
+                    'd.papel_adhesivo',
+                    'd.papel_adhesivo_cant',
+                    'd.papel_magnetico',
+                    'd.papel_magnetico_cant',
                 ]);
 
             foreach ($rows as $row) {
+                $valor = (int) $row->total;
+                $neto = $valor / 1.19;
+                $netoResma = (int) ($row->neto_resma ?? 0);
+                $sinComision = (int) ($row->sin_comision ?? 0);
+                $estadoEntrega = strtoupper(trim((string) ($row->estado_entrega ?? '')));
+                $montoAnulada = $row->monto_anulada;
+                if ($montoAnulada === null && $estadoEntrega === 'ANULADA') {
+                    $montoAnulada = (int) round($neto);
+                }
+                $montoAnulada = (int) ($montoAnulada ?? 0);
+                $totalNeto = $neto - $netoResma - $montoAnulada - $sinComision;
+                $factor = round((float) ($row->factor_precio_venta ?? config('cotiz.factor_precio_venta', 1.22)), 2);
+                $papelFoto = (int) ($row->papel_fotografico ?? 0);
+                $papelFotoCant = (int) ($row->papel_fotografico_cant ?? 0);
+                $papelAdh = (int) ($row->papel_adhesivo ?? 0);
+                $papelAdhCant = (int) ($row->papel_adhesivo_cant ?? 0);
+                $papelMag = (int) ($row->papel_magnetico ?? 0);
+                $papelMagCant = (int) ($row->papel_magnetico_cant ?? 0);
+                $totalPapel = ($papelFoto * $papelFotoCant) + ($papelAdh * $papelAdhCant) + ($papelMag * $papelMagCant);
+
                 fputcsv($out, [
                     $row->fecha ? date('d/m/Y', strtotime((string) $row->fecha)) : '',
                     $empresaReporte,
@@ -320,11 +365,25 @@ class CotizacionListadoExportService
                     $row->comuna ?? '',
                     $row->direccion_entrega ?? '',
                     $row->bultos ?? '',
-                    (int) $row->total,
+                    $valor,
                     $row->estado_entrega ?? '',
                     $row->fecha_entrega_real ? date('d/m/Y', strtotime((string) $row->fecha_entrega_real)) : '',
                     $row->observaciones_entrega ?? '',
                     $row->usuario ?? '',
+                    round($neto, 8),
+                    $netoResma ?: 0,
+                    $montoAnulada ?: '',
+                    $sinComision ?: '',
+                    round($totalNeto, 8),
+                    $factor,
+                    $row->observaciones_reporte ?? '',
+                    $papelFoto ?: '',
+                    $papelFotoCant ?: '',
+                    $papelAdh ?: '',
+                    $papelAdhCant ?: '',
+                    $papelMag ?: '',
+                    $papelMagCant ?: '',
+                    $totalPapel,
                 ], ';');
             }
 
