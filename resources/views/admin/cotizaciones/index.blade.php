@@ -379,25 +379,25 @@ $filtros,
         </div>
 
         @if($puedeGestionar)
-        <div class="card-footer d-flex flex-wrap gap-2 justify-content-end">
-            <a href="{{ route('admin.cotizaciones.export.sin-codigo-softland') }}" class="btn btn-secondary btn-sm" data-no-loader
-                title="Solo productos de cotizaciones aceptadas sin código Softland en el maestro">
-                Descargar sin c&oacute;digo Softland
-            </a>
-            <a href="{{ route('admin.cotizaciones.export.detalle-sin-codigo-softland') }}" class="btn btn-secondary btn-sm" data-no-loader
-                title="Detalle CSV para comparar productos aceptados sin código Softland">
-                Detalle sin c&oacute;digo Softland
-            </a>
-            @php
-            $exportFechaQuery = array_filter([
-            'fechadesde' => $filtros['fechadesde'] ?? null,
-            'fechahasta' => $filtros['fechahasta'] ?? null,
-            ]);
-            @endphp
-            <a href="{{ route('admin.cotizaciones.export.aceptadas', $exportFechaQuery) }}" class="btn btn-secondary btn-sm">
-                Descargar aceptadas
-            </a>
-            <div class="d-flex flex-column align-items-stretch" style="min-width: 11rem;">
+        <div class="card-footer">
+            <div class="d-flex flex-wrap gap-2 justify-content-end align-items-center">
+                <a href="{{ route('admin.cotizaciones.export.sin-codigo-softland') }}" class="btn btn-secondary btn-sm" data-no-loader
+                    title="Solo productos de cotizaciones aceptadas sin código Softland en el maestro">
+                    Descargar sin c&oacute;digo Softland
+                </a>
+                <a href="{{ route('admin.cotizaciones.export.detalle-sin-codigo-softland') }}" class="btn btn-secondary btn-sm" data-no-loader
+                    title="Detalle CSV para comparar productos aceptados sin código Softland">
+                    Detalle sin c&oacute;digo Softland
+                </a>
+                @php
+                $exportFechaQuery = array_filter([
+                'fechadesde' => $filtros['fechadesde'] ?? null,
+                'fechahasta' => $filtros['fechahasta'] ?? null,
+                ]);
+                @endphp
+                <a href="{{ route('admin.cotizaciones.export.aceptadas', $exportFechaQuery) }}" class="btn btn-secondary btn-sm">
+                    Descargar aceptadas
+                </a>
                 <button type="button"
                     id="btn-export-despachos-oc"
                     class="btn btn-secondary btn-sm"
@@ -406,7 +406,17 @@ $filtros,
                     title="Reporte OC + despacho de Reicol y Rómulo (según fechas del listado; puede tardar si el otro sitio está dormido)">
                     Descargar OC / despachos
                 </button>
-                <div id="export-despachos-oc-progreso-wrap" class="d-none mt-1">
+                <a href="{{ route('admin.cotizaciones.export.aceptadas-totales-producto', $exportFechaQuery) }}" class="btn btn-secondary btn-sm" data-no-loader
+                    title="Totales acumulados por producto de cotizaciones aceptadas (según fechas del listado)">
+                    Descargar aceptadas totales por producto
+                </a>
+                <a href="{{ route('admin.cotizaciones.export.aceptadas-detalle-producto', $exportFechaQuery) }}" class="btn btn-secondary btn-sm" data-no-loader
+                    title="Detalle por línea de producto de cotizaciones aceptadas (según fechas del listado)">
+                    Descargar aceptadas detalle por producto
+                </a>
+            </div>
+            <div class="d-flex flex-column align-items-end gap-2 mt-2">
+                <div id="export-despachos-oc-progreso-wrap" class="d-none w-100" style="max-width: 22rem;">
                     <div class="d-flex justify-content-between align-items-center gap-1 mb-1">
                         <span class="small text-muted" id="export-despachos-oc-progreso-texto">Preparando…</span>
                         <span class="small text-muted tabular-nums" id="export-despachos-oc-progreso-pct">0%</span>
@@ -421,16 +431,8 @@ $filtros,
                             aria-valuemax="100"></div>
                     </div>
                 </div>
-                <div id="export-despachos-oc-error" class="d-none alert alert-danger small py-1 px-2 mt-1 mb-0"></div>
+                <div id="export-despachos-oc-error" class="d-none alert alert-danger small py-1 px-2 mb-0 w-100" style="max-width: 28rem;"></div>
             </div>
-            <a href="{{ route('admin.cotizaciones.export.aceptadas-totales-producto', $exportFechaQuery) }}" class="btn btn-secondary btn-sm" data-no-loader
-                title="Totales acumulados por producto de cotizaciones aceptadas (según fechas del listado)">
-                Descargar aceptadas totales por producto
-            </a>
-            <a href="{{ route('admin.cotizaciones.export.aceptadas-detalle-producto', $exportFechaQuery) }}" class="btn btn-secondary btn-sm" data-no-loader
-                title="Detalle por línea de producto de cotizaciones aceptadas (según fechas del listado)">
-                Descargar aceptadas detalle por producto
-            </a>
         </div>
         @endif
     </div>
@@ -608,16 +610,26 @@ $filtros,
             bar.classList.toggle('bg-success', value >= 100);
         }
 
+        function hideProgress() {
+            stopTick();
+            wrap.classList.add('d-none');
+            bar.style.width = '0%';
+            bar.setAttribute('aria-valuenow', '0');
+            bar.classList.remove('bg-success');
+            bar.classList.add('progress-bar-animated', 'progress-bar-striped');
+            pctLabel.textContent = '0%';
+            texto.textContent = 'Preparando…';
+        }
+
         function clearError() {
             errorBox.classList.add('d-none');
             errorBox.textContent = '';
         }
 
         function showError(message) {
+            hideProgress();
             errorBox.textContent = message;
             errorBox.classList.remove('d-none');
-            wrap.classList.add('d-none');
-            bar.classList.remove('bg-success');
         }
 
         function stopTick() {
@@ -628,16 +640,16 @@ $filtros,
         }
 
         function startFakeProgress() {
-            let pct = 4;
+            let pct = 8;
             setProgress(pct, 'Consultando Reicol y Rómulo…');
             stopTick();
             tickTimer = setInterval(function() {
                 if (pct >= 90) {
                     return;
                 }
-                pct += pct < 40 ? 3 : (pct < 70 ? 2 : 1);
+                pct += pct < 40 ? 4 : (pct < 70 ? 2 : 1);
                 setProgress(Math.min(90, pct), 'Uniendo despachos… puede tardar si el otro sitio está dormido');
-            }, 900);
+            }, 700);
         }
 
         function filenameFromDisposition(header) {
@@ -711,17 +723,12 @@ $filtros,
 
                 const blob = await response.blob();
                 stopTick();
-                setProgress(100, 'Listo');
+                setProgress(100, 'Listo — descargando…');
                 const name = filenameFromDisposition(response.headers.get('Content-Disposition'));
                 triggerDownload(blob, name);
 
-                setTimeout(function() {
-                    wrap.classList.add('d-none');
-                    bar.classList.remove('bg-success');
-                    setProgress(0, 'Preparando…');
-                }, 1200);
+                setTimeout(hideProgress, 900);
             } catch (err) {
-                stopTick();
                 showError(err && err.message ? err.message : 'Error al descargar OC / despachos.');
             } finally {
                 busy = false;
