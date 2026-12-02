@@ -398,7 +398,7 @@ $filtros,
                 Descargar aceptadas
             </a>
             <a href="{{ route('admin.cotizaciones.export.despachos-oc', $exportFechaQuery) }}" class="btn btn-secondary btn-sm" data-no-loader
-                title="Reporte operativo OC + despacho (según fechas del listado)">
+                title="Reporte OC + despacho de Reicol y Rómulo (según fechas del listado; puede tardar si el otro sitio está dormido)">
                 Descargar OC / despachos
             </a>
             <a href="{{ route('admin.cotizaciones.export.aceptadas-totales-producto', $exportFechaQuery) }}" class="btn btn-secondary btn-sm" data-no-loader

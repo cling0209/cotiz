@@ -86,6 +86,14 @@ class CotizInstanciaPar
         return $base ? rtrim($base, '/').'/api/v1/nota-consulta' : '';
     }
 
+    /** Reporte OC/despachos del sitio par (JSON filas locales). */
+    public static function urlDespachosOc(): string
+    {
+        $base = self::basePar();
+
+        return $base ? rtrim($base, '/').'/api/v1/despachos-oc' : '';
+    }
+
     /** Health check Render (/up) para despertar el sitio par dormido. */
     public static function urlDespertarSitioPar(): string
     {

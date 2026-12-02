@@ -3,9 +3,12 @@
 namespace App\Services;
 
 use App\Models\User;
+use App\Support\CotizInstanciaPar;
 use App\Support\SoftlandProductoImportLine;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CotizacionListadoExportService
@@ -226,15 +229,16 @@ class CotizacionListadoExportService
 
     /**
      * Reporte operativo tipo OC_ENERO: aceptadas + despacho.
+     * Superadmin une filas locales + sitio par (REICOL y ROMULO).
      *
      * @param  array{fechadesde?: ?string, fechahasta?: ?string}  $filtros
      */
     public function respuestaDespachosOcCsv(array $filtros = []): StreamedResponse
     {
         $nombre = 'oc_despachos_'.now()->format('d-m-Y_His').'.csv';
-        $empresaReporte = $this->etiquetaEmpresaReporte();
+        $filas = $this->filasDespachosOcCombinadas($filtros);
 
-        return response()->streamDownload(function () use ($filtros, $empresaReporte) {
+        return response()->streamDownload(function () use ($filas) {
             $out = fopen('php://output', 'w');
             if ($out === false) {
                 return;
@@ -242,156 +246,350 @@ class CotizacionListadoExportService
 
             // sep=; + Windows-1252: Excel (doble clic) abre columnas y acentos bien.
             $this->escribirPrefijoExcelCsv($out);
+            $this->escribirFilaCsvExcel($out, $this->encabezadosDespachosOc());
 
-            $this->escribirFilaCsvExcel($out, [
-                'FECHA',
-                'EMPRESA',
-                'N° OC',
-                'NV',
-                'N° COT-INTERNA',
-                'N° COT-CA',
-                'FECHA DE SALIDA',
-                'ORDEN DE ENVIO',
-                'FACTURA/GUIA',
-                'CLIENTE',
-                'REGION',
-                'COMUNA',
-                'DIRECCION',
-                'BULTOS',
-                'VALOR',
-                'ESTADO DE ENTREGA',
-                'FECHA DE ENTREGA',
-                'OBSERVACIONES DE ENTREGA',
-                'EJECUTIVO',
-                'NETO',
-                'NETO RESMA',
-                'ANULADA',
-                'SIN COMICCION',
-                'TOTAL NETO',
-                '% COTIZACCION',
-                'OBSERVACIONES',
-                'PAPEL FOTOGRAFICO',
-                'CANTIDAD',
-                'PAPEL ADHESIVO',
-                'CANTIDAD ',
-                'PAPEL MAGNETICO ',
-                'CANTIADAD',
-                'TOTAL',
-            ]);
-
-            $query = DB::table('notas as n')
-                ->leftJoin('nota_mp_seguimientos as seg', 'seg.nronota', '=', 'n.nronota')
-                ->leftJoin('nota_despachos as d', 'd.nronota', '=', 'n.nronota')
-                ->leftJoinSub(
-                    DB::table('notasdetalle')
-                        ->selectRaw('nronota, COALESCE(SUM(CAST(prod_valor AS BIGINT) * CAST(cantidad AS BIGINT)), 0) AS total')
-                        ->groupBy('nronota'),
-                    'nd_tot',
-                    'nd_tot.nronota',
-                    '=',
-                    'n.nronota'
-                )
-                ->whereRaw("LOWER(COALESCE(n.estado, '')) = 'aceptada'");
-
-            $this->aplicarFiltroFechaListado($query, $filtros);
-
-            $rows = $query
-                ->orderByDesc('n.nronota')
-                ->limit(10000)
-                ->get([
-                    'n.fecha',
-                    'n.nota_softland',
-                    'n.nronota',
-                    'n.encargado',
-                    'n.fecha_envio_oc',
-                    'n.empresa',
-                    'n.nombre_region',
-                    'n.comuna',
-                    'n.direccion_entrega',
-                    'n.usuario',
-                    'n.factor_precio_venta',
-                    DB::raw(self::SQL_OCOMPRA_EFECTIVA.' as orden_compra'),
-                    DB::raw('COALESCE(nd_tot.total, 0) AS total'),
-                    'd.orden_envio',
-                    'd.factura_guia',
-                    'd.bultos',
-                    'd.estado_entrega',
-                    'd.fecha_entrega_real',
-                    'd.observaciones_entrega',
-                    'd.neto_resma',
-                    'd.monto_anulada',
-                    'd.sin_comision',
-                    'd.observaciones_reporte',
-                    'd.papel_fotografico',
-                    'd.papel_fotografico_cant',
-                    'd.papel_adhesivo',
-                    'd.papel_adhesivo_cant',
-                    'd.papel_magnetico',
-                    'd.papel_magnetico_cant',
-                ]);
-
-            foreach ($rows as $row) {
-                $valor = (int) $row->total;
-                $neto = $valor / 1.19;
-                $netoResma = (int) ($row->neto_resma ?? 0);
-                $sinComision = (int) ($row->sin_comision ?? 0);
-                $estadoEntrega = strtoupper(trim((string) ($row->estado_entrega ?? '')));
-                $montoAnulada = $row->monto_anulada;
-                if ($montoAnulada === null && $estadoEntrega === 'ANULADA') {
-                    $montoAnulada = (int) round($neto);
-                }
-                $montoAnulada = (int) ($montoAnulada ?? 0);
-                $totalNeto = $neto - $netoResma - $montoAnulada - $sinComision;
-                $factor = round((float) ($row->factor_precio_venta ?? config('cotiz.factor_precio_venta', 1.22)), 2);
-                $papelFoto = (int) ($row->papel_fotografico ?? 0);
-                $papelFotoCant = (int) ($row->papel_fotografico_cant ?? 0);
-                $papelAdh = (int) ($row->papel_adhesivo ?? 0);
-                $papelAdhCant = (int) ($row->papel_adhesivo_cant ?? 0);
-                $papelMag = (int) ($row->papel_magnetico ?? 0);
-                $papelMagCant = (int) ($row->papel_magnetico_cant ?? 0);
-                $totalPapel = ($papelFoto * $papelFotoCant) + ($papelAdh * $papelAdhCant) + ($papelMag * $papelMagCant);
-
-                $this->escribirFilaCsvExcel($out, [
-                    $row->fecha ? date('d/m/Y', strtotime((string) $row->fecha)) : '',
-                    $empresaReporte,
-                    $row->orden_compra ?? '',
-                    $row->nota_softland ?: '',
-                    $row->nronota,
-                    $row->encargado ?? '',
-                    $row->fecha_envio_oc ? date('d/m/Y', strtotime((string) $row->fecha_envio_oc)) : '',
-                    $row->orden_envio ?? '',
-                    $row->factura_guia ?? '',
-                    $row->empresa ?? '',
-                    $row->nombre_region ?? '',
-                    $row->comuna ?? '',
-                    $row->direccion_entrega ?? '',
-                    $row->bultos ?? '',
-                    $valor,
-                    $row->estado_entrega ?? '',
-                    $row->fecha_entrega_real ? date('d/m/Y', strtotime((string) $row->fecha_entrega_real)) : '',
-                    $row->observaciones_entrega ?? '',
-                    $row->usuario ?? '',
-                    $this->numeroExcelCl($neto),
-                    $this->numeroExcelCl($netoResma),
-                    $montoAnulada > 0 ? $this->numeroExcelCl($montoAnulada) : '',
-                    $sinComision > 0 ? $this->numeroExcelCl($sinComision) : '',
-                    $this->numeroExcelCl($totalNeto),
-                    $this->numeroExcelCl($factor),
-                    $row->observaciones_reporte ?? '',
-                    $papelFoto > 0 ? $papelFoto : '',
-                    $papelFotoCant > 0 ? $papelFotoCant : '',
-                    $papelAdh > 0 ? $papelAdh : '',
-                    $papelAdhCant > 0 ? $papelAdhCant : '',
-                    $papelMag > 0 ? $papelMag : '',
-                    $papelMagCant > 0 ? $papelMagCant : '',
-                    $totalPapel,
-                ]);
+            foreach ($filas as $fila) {
+                $this->escribirFilaCsvExcel($out, $fila);
             }
 
             fclose($out);
         }, $nombre, [
             'Content-Type' => 'text/csv; charset=Windows-1252',
         ]);
+    }
+
+    /**
+     * Filas locales del reporte (sin consultar el par). Usado por API peer-to-peer.
+     *
+     * @param  array{fechadesde?: ?string, fechahasta?: ?string}  $filtros
+     * @return list<list<mixed>>
+     */
+    public function filasDespachosOcLocal(array $filtros = []): array
+    {
+        return $this->mapearFilasDespachosOc($this->consultarDespachosOcLocal($filtros), $this->etiquetaEmpresaReporte());
+    }
+
+    public function etiquetaEmpresaReportePublica(): string
+    {
+        return $this->etiquetaEmpresaReporte();
+    }
+
+    /**
+     * Local + sitio par (si hay URL/credenciales). Solo para descarga admin.
+     *
+     * @param  array{fechadesde?: ?string, fechahasta?: ?string}  $filtros
+     * @return list<list<mixed>>
+     */
+    public function filasDespachosOcCombinadas(array $filtros = []): array
+    {
+        $local = $this->filasDespachosOcLocal($filtros);
+        $par = $this->filasDespachosOcDesdePar($filtros);
+        $todas = array_merge($local, $par);
+
+        usort($todas, static function (array $a, array $b): int {
+            // Columna FECHA (d/m/Y) + N° COT-INTERNA
+            $ta = self::timestampOrdenFechaCsv((string) ($a[0] ?? ''));
+            $tb = self::timestampOrdenFechaCsv((string) ($b[0] ?? ''));
+            if ($ta !== $tb) {
+                return $tb <=> $ta;
+            }
+
+            return ((int) ($b[4] ?? 0)) <=> ((int) ($a[4] ?? 0));
+        });
+
+        return $todas;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function encabezadosDespachosOc(): array
+    {
+        return [
+            'FECHA',
+            'EMPRESA',
+            'N° OC',
+            'NV',
+            'N° COT-INTERNA',
+            'N° COT-CA',
+            'FECHA DE SALIDA',
+            'ORDEN DE ENVIO',
+            'FACTURA/GUIA',
+            'CLIENTE',
+            'REGION',
+            'COMUNA',
+            'DIRECCION',
+            'BULTOS',
+            'VALOR',
+            'ESTADO DE ENTREGA',
+            'FECHA DE ENTREGA',
+            'OBSERVACIONES DE ENTREGA',
+            'EJECUTIVO',
+            'NETO',
+            'NETO RESMA',
+            'ANULADA',
+            'SIN COMICCION',
+            'TOTAL NETO',
+            '% COTIZACCION',
+            'OBSERVACIONES',
+            'PAPEL FOTOGRAFICO',
+            'CANTIDAD',
+            'PAPEL ADHESIVO',
+            'CANTIDAD ',
+            'PAPEL MAGNETICO ',
+            'CANTIADAD',
+            'TOTAL',
+        ];
+    }
+
+    /**
+     * @param  array{fechadesde?: ?string, fechahasta?: ?string}  $filtros
+     * @return Collection<int, object>
+     */
+    private function consultarDespachosOcLocal(array $filtros): Collection
+    {
+        $query = DB::table('notas as n')
+            ->leftJoin('nota_mp_seguimientos as seg', 'seg.nronota', '=', 'n.nronota')
+            ->leftJoin('nota_despachos as d', 'd.nronota', '=', 'n.nronota')
+            ->leftJoinSub(
+                DB::table('notasdetalle')
+                    ->selectRaw('nronota, COALESCE(SUM(CAST(prod_valor AS BIGINT) * CAST(cantidad AS BIGINT)), 0) AS total')
+                    ->groupBy('nronota'),
+                'nd_tot',
+                'nd_tot.nronota',
+                '=',
+                'n.nronota'
+            )
+            ->whereRaw("LOWER(COALESCE(n.estado, '')) = 'aceptada'");
+
+        $this->aplicarFiltroFechaListado($query, $filtros);
+
+        return $query
+            ->orderByDesc('n.nronota')
+            ->limit(10000)
+            ->get([
+                'n.fecha',
+                'n.nota_softland',
+                'n.nronota',
+                'n.encargado',
+                'n.fecha_envio_oc',
+                'n.empresa',
+                'n.nombre_region',
+                'n.comuna',
+                'n.direccion_entrega',
+                'n.usuario',
+                'n.factor_precio_venta',
+                DB::raw(self::SQL_OCOMPRA_EFECTIVA.' as orden_compra'),
+                DB::raw('COALESCE(nd_tot.total, 0) AS total'),
+                'd.orden_envio',
+                'd.factura_guia',
+                'd.bultos',
+                'd.estado_entrega',
+                'd.fecha_entrega_real',
+                'd.observaciones_entrega',
+                'd.neto_resma',
+                'd.monto_anulada',
+                'd.sin_comision',
+                'd.observaciones_reporte',
+                'd.papel_fotografico',
+                'd.papel_fotografico_cant',
+                'd.papel_adhesivo',
+                'd.papel_adhesivo_cant',
+                'd.papel_magnetico',
+                'd.papel_magnetico_cant',
+            ]);
+    }
+
+    /**
+     * @param  Collection<int, object>  $rows
+     * @return list<list<mixed>>
+     */
+    private function mapearFilasDespachosOc(Collection $rows, string $empresaReporte): array
+    {
+        $filas = [];
+        foreach ($rows as $row) {
+            $valor = (int) $row->total;
+            $neto = $valor / 1.19;
+            $netoResma = (int) ($row->neto_resma ?? 0);
+            $sinComision = (int) ($row->sin_comision ?? 0);
+            $estadoEntrega = strtoupper(trim((string) ($row->estado_entrega ?? '')));
+            $montoAnulada = $row->monto_anulada;
+            if ($montoAnulada === null && $estadoEntrega === 'ANULADA') {
+                $montoAnulada = (int) round($neto);
+            }
+            $montoAnulada = (int) ($montoAnulada ?? 0);
+            $totalNeto = $neto - $netoResma - $montoAnulada - $sinComision;
+            $factor = round((float) ($row->factor_precio_venta ?? config('cotiz.factor_precio_venta', 1.22)), 2);
+            $papelFoto = (int) ($row->papel_fotografico ?? 0);
+            $papelFotoCant = (int) ($row->papel_fotografico_cant ?? 0);
+            $papelAdh = (int) ($row->papel_adhesivo ?? 0);
+            $papelAdhCant = (int) ($row->papel_adhesivo_cant ?? 0);
+            $papelMag = (int) ($row->papel_magnetico ?? 0);
+            $papelMagCant = (int) ($row->papel_magnetico_cant ?? 0);
+            $totalPapel = ($papelFoto * $papelFotoCant) + ($papelAdh * $papelAdhCant) + ($papelMag * $papelMagCant);
+
+            $filas[] = [
+                $row->fecha ? date('d/m/Y', strtotime((string) $row->fecha)) : '',
+                $empresaReporte,
+                $row->orden_compra ?? '',
+                $row->nota_softland ?: '',
+                $row->nronota,
+                $row->encargado ?? '',
+                $row->fecha_envio_oc ? date('d/m/Y', strtotime((string) $row->fecha_envio_oc)) : '',
+                $row->orden_envio ?? '',
+                $row->factura_guia ?? '',
+                $row->empresa ?? '',
+                $row->nombre_region ?? '',
+                $row->comuna ?? '',
+                $row->direccion_entrega ?? '',
+                $row->bultos ?? '',
+                $valor,
+                $row->estado_entrega ?? '',
+                $row->fecha_entrega_real ? date('d/m/Y', strtotime((string) $row->fecha_entrega_real)) : '',
+                $row->observaciones_entrega ?? '',
+                $row->usuario ?? '',
+                $this->numeroExcelCl($neto),
+                $this->numeroExcelCl($netoResma),
+                $montoAnulada > 0 ? $this->numeroExcelCl($montoAnulada) : '',
+                $sinComision > 0 ? $this->numeroExcelCl($sinComision) : '',
+                $this->numeroExcelCl($totalNeto),
+                $this->numeroExcelCl($factor),
+                $row->observaciones_reporte ?? '',
+                $papelFoto > 0 ? $papelFoto : '',
+                $papelFotoCant > 0 ? $papelFotoCant : '',
+                $papelAdh > 0 ? $papelAdh : '',
+                $papelAdhCant > 0 ? $papelAdhCant : '',
+                $papelMag > 0 ? $papelMag : '',
+                $papelMagCant > 0 ? $papelMagCant : '',
+                $totalPapel,
+            ];
+        }
+
+        return $filas;
+    }
+
+    /**
+     * @param  array{fechadesde?: ?string, fechahasta?: ?string}  $filtros
+     * @return list<list<mixed>>
+     */
+    private function filasDespachosOcDesdePar(array $filtros): array
+    {
+        $url = CotizInstanciaPar::urlDespachosOc();
+        $user = trim((string) config('cotiz.api_nota.user', ''));
+        $password = (string) config('cotiz.api_nota.password', '');
+
+        if ($url === '' || $user === '' || $password === '') {
+            return [];
+        }
+
+        $query = array_filter([
+            'fechadesde' => $filtros['fechadesde'] ?? null,
+            'fechahasta' => $filtros['fechahasta'] ?? null,
+        ], static fn ($v) => $v !== null && $v !== '');
+
+        $this->despertarSitioParDespachos();
+
+        // Tope menor que consulta de encargado: el admin espera el CSV en el browser.
+        $maxIntentos = min(12, max(1, (int) config('cotiz.api_nota.consulta_par_max_intentos', 30)));
+        $espera = max(1, (int) config('cotiz.api_nota.consulta_par_espera_segundos', 5));
+        $timeout = max(20, (int) config('cotiz.api_nota.consulta_par_timeout', 15));
+
+        for ($intento = 1; $intento <= $maxIntentos; $intento++) {
+            try {
+                $response = Http::timeout($timeout)
+                    ->withBasicAuth($user, $password)
+                    ->acceptJson()
+                    ->get($url, $query);
+
+                if ($response->successful()) {
+                    $data = $response->json();
+                    if (! is_array($data) || ($data['resultado'] ?? '') !== 'OK') {
+                        Log::warning('Despachos OC par: respuesta inválida', [
+                            'url' => $url,
+                            'intento' => $intento,
+                            'status' => $response->status(),
+                        ]);
+
+                        return [];
+                    }
+
+                    $filas = $data['filas'] ?? [];
+                    if (! is_array($filas)) {
+                        return [];
+                    }
+
+                    $empresaPar = strtoupper(trim((string) ($data['empresa'] ?? '')));
+                    $out = [];
+                    foreach ($filas as $fila) {
+                        if (! is_array($fila) || $fila === []) {
+                            continue;
+                        }
+                        // Asegura EMPRESA del origen (columna B / índice 1).
+                        if ($empresaPar !== '' && isset($fila[1])) {
+                            $fila[1] = $empresaPar;
+                        }
+                        $out[] = array_values($fila);
+                    }
+
+                    return $out;
+                }
+
+                if (in_array($response->status(), [401, 403], true)) {
+                    Log::warning('Despachos OC par: auth fallida', [
+                        'url' => $url,
+                        'status' => $response->status(),
+                    ]);
+
+                    return [];
+                }
+
+                Log::info('Despachos OC par: sitio no listo, reintento', [
+                    'url' => $url,
+                    'status' => $response->status(),
+                    'intento' => $intento,
+                ]);
+                $this->despertarSitioParDespachos();
+            } catch (\Throwable $e) {
+                Log::info('Despachos OC par: excepción, reintento', [
+                    'url' => $url,
+                    'intento' => $intento,
+                    'message' => $e->getMessage(),
+                ]);
+                $this->despertarSitioParDespachos();
+            }
+
+            if ($intento < $maxIntentos) {
+                sleep($espera);
+            }
+        }
+
+        Log::warning('Despachos OC par: sin datos tras reintentos', ['url' => $url]);
+
+        return [];
+    }
+
+    private function despertarSitioParDespachos(): void
+    {
+        $url = CotizInstanciaPar::urlDespertarSitioPar();
+        if ($url === '') {
+            return;
+        }
+
+        try {
+            Http::timeout(3)->withOptions(['http_errors' => false])->get($url);
+        } catch (\Throwable) {
+            // cold start
+        }
+    }
+
+    private static function timestampOrdenFechaCsv(string $fechaDmY): int
+    {
+        if ($fechaDmY === '') {
+            return 0;
+        }
+        $dt = \DateTime::createFromFormat('d/m/Y', $fechaDmY);
+
+        return $dt ? (int) $dt->format('U') : 0;
     }
 
     /**
