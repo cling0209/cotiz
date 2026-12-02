@@ -240,9 +240,10 @@ class CotizacionListadoExportService
                 return;
             }
 
-            fwrite($out, "\xEF\xBB\xBF");
+            // sep=; + Windows-1252: Excel (doble clic) abre columnas y acentos bien.
+            $this->escribirPrefijoExcelCsv($out);
 
-            fputcsv($out, [
+            $this->escribirFilaCsvExcel($out, [
                 'FECHA',
                 'EMPRESA',
                 'N° OC',
@@ -276,7 +277,7 @@ class CotizacionListadoExportService
                 'PAPEL MAGNETICO ',
                 'CANTIADAD',
                 'TOTAL',
-            ], ';');
+            ]);
 
             $query = DB::table('notas as n')
                 ->leftJoin('nota_mp_seguimientos as seg', 'seg.nronota', '=', 'n.nronota')
@@ -350,7 +351,7 @@ class CotizacionListadoExportService
                 $papelMagCant = (int) ($row->papel_magnetico_cant ?? 0);
                 $totalPapel = ($papelFoto * $papelFotoCant) + ($papelAdh * $papelAdhCant) + ($papelMag * $papelMagCant);
 
-                fputcsv($out, [
+                $this->escribirFilaCsvExcel($out, [
                     $row->fecha ? date('d/m/Y', strtotime((string) $row->fecha)) : '',
                     $empresaReporte,
                     $row->orden_compra ?? '',
@@ -370,27 +371,68 @@ class CotizacionListadoExportService
                     $row->fecha_entrega_real ? date('d/m/Y', strtotime((string) $row->fecha_entrega_real)) : '',
                     $row->observaciones_entrega ?? '',
                     $row->usuario ?? '',
-                    round($neto, 8),
-                    $netoResma ?: 0,
-                    $montoAnulada ?: '',
-                    $sinComision ?: '',
-                    round($totalNeto, 8),
-                    $factor,
+                    $this->numeroExcelCl($neto),
+                    $this->numeroExcelCl($netoResma),
+                    $montoAnulada > 0 ? $this->numeroExcelCl($montoAnulada) : '',
+                    $sinComision > 0 ? $this->numeroExcelCl($sinComision) : '',
+                    $this->numeroExcelCl($totalNeto),
+                    $this->numeroExcelCl($factor),
                     $row->observaciones_reporte ?? '',
-                    $papelFoto ?: '',
-                    $papelFotoCant ?: '',
-                    $papelAdh ?: '',
-                    $papelAdhCant ?: '',
-                    $papelMag ?: '',
-                    $papelMagCant ?: '',
+                    $papelFoto > 0 ? $papelFoto : '',
+                    $papelFotoCant > 0 ? $papelFotoCant : '',
+                    $papelAdh > 0 ? $papelAdh : '',
+                    $papelAdhCant > 0 ? $papelAdhCant : '',
+                    $papelMag > 0 ? $papelMag : '',
+                    $papelMagCant > 0 ? $papelMagCant : '',
                     $totalPapel,
-                ], ';');
+                ]);
             }
 
             fclose($out);
         }, $nombre, [
-            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Type' => 'text/csv; charset=Windows-1252',
         ]);
+    }
+
+    /**
+     * Pista de separador para que Excel (doble clic) use ";".
+     *
+     * @param  resource  $out
+     */
+    private function escribirPrefijoExcelCsv($out): void
+    {
+        fwrite($out, "sep=;\r\n");
+    }
+
+    /**
+     * @param  resource  $out
+     * @param  list<mixed>  $campos
+     */
+    private function escribirFilaCsvExcel($out, array $campos): void
+    {
+        fputcsv($out, array_map(fn ($valor) => $this->aWindows1252($valor), $campos), ';');
+    }
+
+    private function aWindows1252(mixed $valor): string
+    {
+        $texto = (string) $valor;
+        if ($texto === '') {
+            return '';
+        }
+
+        $ansi = @mb_convert_encoding($texto, 'Windows-1252', 'UTF-8');
+
+        return $ansi !== false ? $ansi : $texto;
+    }
+
+    /** Decimal con coma para Excel en es-CL (evita que ";" parta el número). */
+    private function numeroExcelCl(float|int $valor): string
+    {
+        if (is_int($valor) || abs($valor - (int) $valor) < 0.0000001) {
+            return (string) (int) round($valor);
+        }
+
+        return str_replace('.', ',', rtrim(rtrim(number_format($valor, 8, '.', ''), '0'), '.'));
     }
 
     /** ROMULO / REICOL según RUT de la instancia. */
