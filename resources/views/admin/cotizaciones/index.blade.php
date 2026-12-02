@@ -397,10 +397,32 @@ $filtros,
             <a href="{{ route('admin.cotizaciones.export.aceptadas', $exportFechaQuery) }}" class="btn btn-secondary btn-sm">
                 Descargar aceptadas
             </a>
-            <a href="{{ route('admin.cotizaciones.export.despachos-oc', $exportFechaQuery) }}" class="btn btn-secondary btn-sm" data-no-loader
-                title="Reporte OC + despacho de Reicol y Rómulo (según fechas del listado; puede tardar si el otro sitio está dormido)">
-                Descargar OC / despachos
-            </a>
+            <div class="d-flex flex-column align-items-stretch" style="min-width: 11rem;">
+                <button type="button"
+                    id="btn-export-despachos-oc"
+                    class="btn btn-secondary btn-sm"
+                    data-no-loader
+                    data-url="{{ route('admin.cotizaciones.export.despachos-oc', $exportFechaQuery) }}"
+                    title="Reporte OC + despacho de Reicol y Rómulo (según fechas del listado; puede tardar si el otro sitio está dormido)">
+                    Descargar OC / despachos
+                </button>
+                <div id="export-despachos-oc-progreso-wrap" class="d-none mt-1">
+                    <div class="d-flex justify-content-between align-items-center gap-1 mb-1">
+                        <span class="small text-muted" id="export-despachos-oc-progreso-texto">Preparando…</span>
+                        <span class="small text-muted tabular-nums" id="export-despachos-oc-progreso-pct">0%</span>
+                    </div>
+                    <div class="progress" style="height: 0.55rem;">
+                        <div id="export-despachos-oc-progreso-bar"
+                            class="progress-bar progress-bar-striped progress-bar-animated"
+                            role="progressbar"
+                            style="width: 0%"
+                            aria-valuenow="0"
+                            aria-valuemin="0"
+                            aria-valuemax="100"></div>
+                    </div>
+                </div>
+                <div id="export-despachos-oc-error" class="d-none alert alert-danger small py-1 px-2 mt-1 mb-0"></div>
+            </div>
             <a href="{{ route('admin.cotizaciones.export.aceptadas-totales-producto', $exportFechaQuery) }}" class="btn btn-secondary btn-sm" data-no-loader
                 title="Totales acumulados por producto de cotizaciones aceptadas (según fechas del listado)">
                 Descargar aceptadas totales por producto
@@ -558,6 +580,153 @@ $filtros,
                 }
                 bsModal.show();
             });
+        });
+    })();
+
+    (function() {
+        const btn = document.getElementById('btn-export-despachos-oc');
+        if (!btn) {
+            return;
+        }
+
+        const wrap = document.getElementById('export-despachos-oc-progreso-wrap');
+        const bar = document.getElementById('export-despachos-oc-progreso-bar');
+        const texto = document.getElementById('export-despachos-oc-progreso-texto');
+        const pctLabel = document.getElementById('export-despachos-oc-progreso-pct');
+        const errorBox = document.getElementById('export-despachos-oc-error');
+        let busy = false;
+        let tickTimer = null;
+
+        function setProgress(pct, detail) {
+            const value = Math.max(0, Math.min(100, Number(pct) || 0));
+            wrap.classList.remove('d-none');
+            bar.style.width = value + '%';
+            bar.setAttribute('aria-valuenow', String(value));
+            pctLabel.textContent = value + '%';
+            texto.textContent = detail || 'Generando…';
+            bar.classList.toggle('progress-bar-animated', value < 100);
+            bar.classList.toggle('bg-success', value >= 100);
+        }
+
+        function clearError() {
+            errorBox.classList.add('d-none');
+            errorBox.textContent = '';
+        }
+
+        function showError(message) {
+            errorBox.textContent = message;
+            errorBox.classList.remove('d-none');
+            wrap.classList.add('d-none');
+            bar.classList.remove('bg-success');
+        }
+
+        function stopTick() {
+            if (tickTimer) {
+                clearInterval(tickTimer);
+                tickTimer = null;
+            }
+        }
+
+        function startFakeProgress() {
+            let pct = 4;
+            setProgress(pct, 'Consultando Reicol y Rómulo…');
+            stopTick();
+            tickTimer = setInterval(function() {
+                if (pct >= 90) {
+                    return;
+                }
+                pct += pct < 40 ? 3 : (pct < 70 ? 2 : 1);
+                setProgress(Math.min(90, pct), 'Uniendo despachos… puede tardar si el otro sitio está dormido');
+            }, 900);
+        }
+
+        function filenameFromDisposition(header) {
+            if (!header) {
+                return '';
+            }
+            const utf = /filename\*=UTF-8''([^;]+)/i.exec(header);
+            if (utf && utf[1]) {
+                try {
+                    return decodeURIComponent(utf[1].trim());
+                } catch (e) {}
+            }
+            const plain = /filename="?([^";]+)"?/i.exec(header);
+            return plain && plain[1] ? plain[1].trim() : '';
+        }
+
+        function triggerDownload(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename || ('oc_despachos_' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.csv');
+            a.rel = 'noopener';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(function() {
+                URL.revokeObjectURL(url);
+            }, 2000);
+        }
+
+        btn.addEventListener('click', async function() {
+            if (busy) {
+                return;
+            }
+            const url = btn.getAttribute('data-url');
+            if (!url) {
+                return;
+            }
+
+            busy = true;
+            btn.disabled = true;
+            clearError();
+            bar.classList.remove('bg-success');
+            startFakeProgress();
+
+            try {
+                const response = await fetch(url, {
+                    method: 'GET',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Accept': 'text/csv,application/octet-stream,*/*',
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                });
+
+                if (!response.ok) {
+                    let detail = 'No se pudo generar el reporte (HTTP ' + response.status + ').';
+                    try {
+                        const body = await response.text();
+                        if (body && body.length < 400 && body.indexOf('<') === -1) {
+                            detail = body;
+                        }
+                    } catch (e) {}
+                    throw new Error(detail);
+                }
+
+                const ctype = (response.headers.get('Content-Type') || '').toLowerCase();
+                if (ctype.indexOf('text/html') !== -1) {
+                    throw new Error('La sesión expiró o el servidor devolvió una página. Recargue e intente de nuevo.');
+                }
+
+                const blob = await response.blob();
+                stopTick();
+                setProgress(100, 'Listo');
+                const name = filenameFromDisposition(response.headers.get('Content-Disposition'));
+                triggerDownload(blob, name);
+
+                setTimeout(function() {
+                    wrap.classList.add('d-none');
+                    bar.classList.remove('bg-success');
+                    setProgress(0, 'Preparando…');
+                }, 1200);
+            } catch (err) {
+                stopTick();
+                showError(err && err.message ? err.message : 'Error al descargar OC / despachos.');
+            } finally {
+                busy = false;
+                btn.disabled = false;
+            }
         });
     })();
 </script>
