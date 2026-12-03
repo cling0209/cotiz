@@ -440,6 +440,7 @@ class NotaService
     {
         $claves = [
             'orden_envio',
+            'fecha_salida',
             'factura_guia',
             'bultos',
             'estado_entrega',
@@ -484,6 +485,11 @@ class NotaService
             } else {
                 $despacho->estado_entrega = $estado;
             }
+        }
+        if (array_key_exists('fecha_salida', $datos)) {
+            $despacho->fecha_salida = $datos['fecha_salida']
+                ? Nota::normalizarFechaEnvioOcManual($datos['fecha_salida'])
+                : null;
         }
         if (array_key_exists('fecha_entrega_real', $datos)) {
             $despacho->fecha_entrega_real = $datos['fecha_entrega_real']

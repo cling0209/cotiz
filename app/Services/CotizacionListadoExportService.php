@@ -362,7 +362,8 @@ class CotizacionListadoExportService
             )
             ->whereRaw("LOWER(COALESCE(n.estado, '')) = 'aceptada'");
 
-        $this->aplicarFiltroFechaListado($query, $filtros);
+        // Columna A del reporte = fecha_envio_oc (no n.fecha).
+        $this->aplicarFiltroFechaEnvioOc($query, $filtros);
 
         return $query
             ->orderByDesc('n.nronota')
@@ -382,6 +383,7 @@ class CotizacionListadoExportService
                 DB::raw(self::SQL_OCOMPRA_EFECTIVA.' as orden_compra'),
                 DB::raw('COALESCE(nd_tot.total, 0) AS total'),
                 'd.orden_envio',
+                'd.fecha_salida',
                 'd.factura_guia',
                 'd.bultos',
                 'd.estado_entrega',
@@ -428,14 +430,16 @@ class CotizacionListadoExportService
             $papelMagCant = (int) ($row->papel_magnetico_cant ?? 0);
             $totalPapel = ($papelFoto * $papelFotoCant) + ($papelAdh * $papelAdhCant) + ($papelMag * $papelMagCant);
 
+            // A FECHA = envío OC; G FECHA DE SALIDA = despacho físico (no reutilizar envío OC).
+            $fechaColA = $row->fecha_envio_oc ?: $row->fecha;
             $filas[] = [
-                $row->fecha ? date('d/m/Y', strtotime((string) $row->fecha)) : '',
+                $fechaColA ? date('d/m/Y', strtotime((string) $fechaColA)) : '',
                 $empresaReporte,
                 $row->orden_compra ?? '',
                 $row->nota_softland ?: '',
                 $row->nronota,
                 $row->encargado ?? '',
-                $row->fecha_envio_oc ? date('d/m/Y', strtotime((string) $row->fecha_envio_oc)) : '',
+                $row->fecha_salida ? date('d/m/Y', strtotime((string) $row->fecha_salida)) : '',
                 $row->orden_envio ?? '',
                 $row->factura_guia ?? '',
                 $row->empresa ?? '',
@@ -790,6 +794,26 @@ class CotizacionListadoExportService
         }
         if ($hasta !== '') {
             $query->whereDate('n.fecha', '<=', $hasta);
+        }
+    }
+
+    /**
+     * Filtro del reporte OC/despachos: columna A = fecha_envio_oc (fallback n.fecha).
+     *
+     * @param  \Illuminate\Database\Query\Builder  $query
+     * @param  array{fechadesde?: ?string, fechahasta?: ?string}  $filtros
+     */
+    private function aplicarFiltroFechaEnvioOc($query, array $filtros): void
+    {
+        $desde = trim((string) ($filtros['fechadesde'] ?? ''));
+        $hasta = trim((string) ($filtros['fechahasta'] ?? ''));
+        $fechaEfectiva = 'COALESCE(n.fecha_envio_oc, n.fecha)';
+
+        if ($desde !== '') {
+            $query->whereRaw("DATE({$fechaEfectiva}) >= ?", [$desde]);
+        }
+        if ($hasta !== '') {
+            $query->whereRaw("DATE({$fechaEfectiva}) <= ?", [$hasta]);
         }
     }
 

@@ -225,11 +225,11 @@
                             value="{{ old('orden_envio', $despacho?->orden_envio) }}"
                             placeholder="Tracking / SANTIAGO / transporte">
                     </td>
-                    <th>Factura / gu&iacute;a</th>
+                    <th>Fecha de salida</th>
                     <td>
-                        <input type="text" name="factura_guia" id="factura_guia" maxlength="120"
-                            value="{{ old('factura_guia', $despacho?->factura_guia) }}"
-                            placeholder="FA / G-xxx">
+                        <input type="date" name="fecha_salida" id="fecha_salida"
+                            value="{{ old('fecha_salida', $despacho?->fecha_salida?->format('Y-m-d')) }}"
+                            title="Columna G del reporte OC (distinta de Env&iacute;o OC)">
                     </td>
                     <th>Bultos</th>
                     <td>
@@ -238,6 +238,12 @@
                     </td>
                 </tr>
                 <tr>
+                    <th>Factura / gu&iacute;a</th>
+                    <td>
+                        <input type="text" name="factura_guia" id="factura_guia" maxlength="120"
+                            value="{{ old('factura_guia', $despacho?->factura_guia) }}"
+                            placeholder="FA / G-xxx">
+                    </td>
                     <th>Estado entrega</th>
                     <td>
                         <select name="estado_entrega" id="estado_entrega" class="form-select form-select-sm">
@@ -252,8 +258,10 @@
                         <input type="date" name="fecha_entrega_real" id="fecha_entrega_real"
                             value="{{ old('fecha_entrega_real', $despacho?->fecha_entrega_real?->format('Y-m-d')) }}">
                     </td>
+                </tr>
+                <tr>
                     <th>Obs. entrega</th>
-                    <td>
+                    <td colspan="5">
                         <input type="text" name="observaciones_entrega" id="observaciones_entrega" maxlength="500"
                             value="{{ old('observaciones_entrega', $despacho?->observaciones_entrega) }}"
                             placeholder="Recibido por…">
@@ -1393,6 +1401,7 @@ window.COTIZ_PDFJS_WORKER_URL = @json(asset('js/pdf.worker.min.js?v=1'));
         if (form?.querySelector('[name="orden_envio"]')) {
             const intOrNull = (name) => val(name) !== '' ? parseInt(val(name), 10) : null;
             payload.orden_envio = val('orden_envio');
+            payload.fecha_salida = val('fecha_salida') || null;
             payload.factura_guia = val('factura_guia');
             payload.bultos = intOrNull('bultos');
             payload.estado_entrega = val('estado_entrega');

@@ -30,6 +30,7 @@ class NotaDespacho extends Model
     protected $fillable = [
         'nronota',
         'orden_envio',
+        'fecha_salida',
         'factura_guia',
         'bultos',
         'estado_entrega',
@@ -53,6 +54,7 @@ class NotaDespacho extends Model
         return [
             'nronota' => 'integer',
             'bultos' => 'integer',
+            'fecha_salida' => 'date',
             'fecha_entrega_real' => 'date',
             'neto_resma' => 'integer',
             'monto_anulada' => 'integer',

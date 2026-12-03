@@ -1654,6 +1654,7 @@ class CotizacionController extends Controller
             'observacion_ejecutivo' => ['nullable', 'string', 'max:5000'],
             'fecha_envio_oc' => ['nullable', 'date'],
             'orden_envio' => ['nullable', 'string', 'max:80'],
+            'fecha_salida' => ['nullable', 'date'],
             'factura_guia' => ['nullable', 'string', 'max:120'],
             'bultos' => ['nullable', 'integer', 'min:0', 'max:99999'],
             'estado_entrega' => ['nullable', 'string', 'max:60'],
