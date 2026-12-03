@@ -241,6 +241,8 @@ class NotaListadoService
         } elseif (! empty($filtros['cotizacion'])) {
             $term = trim($filtros['cotizacion']);
             $query->whereRaw('lower(trim(notas.encargado)) like lower(?)', ['%'.$term.'%']);
+        } elseif (! empty($filtros['ocompra'])) {
+            $this->aplicarFiltroOrdenCompra($query, (string) $filtros['ocompra']);
         } else {
             // fecha es DATE: comparación directa usa el índice (whereDate envuelve en DATE()).
             if (! empty($filtros['fechadesde'])) {
@@ -252,6 +254,28 @@ class NotaListadoService
         }
 
         return $query;
+    }
+
+    /**
+     * Busca por OC efectiva: notas.ocompra (manual) o seg.ocompra_mp (Mercado Público).
+     */
+    private function aplicarFiltroOrdenCompra(Builder $query, string $ocompra): void
+    {
+        $term = trim($ocompra);
+        if ($term === '') {
+            return;
+        }
+
+        $like = '%'.$term.'%';
+        $query->where(function (Builder $q) use ($like): void {
+            $q->whereRaw('lower(trim(coalesce(notas.ocompra, \'\'))) like lower(?)', [$like])
+                ->orWhereExists(function ($sub) use ($like): void {
+                    $sub->selectRaw('1')
+                        ->from('nota_mp_seguimientos as seg')
+                        ->whereColumn('seg.nronota', 'notas.nronota')
+                        ->whereRaw('lower(trim(coalesce(seg.ocompra_mp, \'\'))) like lower(?)', [$like]);
+                });
+        });
     }
 
     private function aplicarFiltroEstadoMp(Builder $query, User $user, array $filtros): void

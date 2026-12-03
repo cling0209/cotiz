@@ -61,7 +61,7 @@ final class CotizacionListadoRetorno
     public static function paraListado(array $filtros, int $page): array
     {
         $q = ['from' => self::FROM_LISTADO];
-        foreach (['fechadesde', 'fechahasta', 'cotizacion', 'estado_mp', 'orden_campo', 'orden_dir'] as $key) {
+        foreach (['fechadesde', 'fechahasta', 'cotizacion', 'ocompra', 'estado_mp', 'orden_campo', 'orden_dir'] as $key) {
             $valor = trim((string) ($filtros[$key] ?? ''));
             if ($valor !== '') {
                 $q[$key] = $valor;
@@ -251,7 +251,7 @@ final class CotizacionListadoRetorno
             self::FROM_OPORTUNIDADES => self::CLAVES_OPORTUNIDADES,
             self::FROM_ADJUDICADAS => ['fechaentregadesde', 'fechaentregahasta', 'page', 'buscar_nronota', 'por_pagina'],
             self::FROM_COMISIONES => self::CLAVES_COMISIONES,
-            default => ['fechadesde', 'fechahasta', 'cotizacion', 'estado_mp', 'solo_asignadas', 'orden_campo', 'orden_dir', 'page', 'buscar_nronota', 'por_pagina'],
+            default => ['fechadesde', 'fechahasta', 'cotizacion', 'ocompra', 'estado_mp', 'solo_asignadas', 'orden_campo', 'orden_dir', 'page', 'buscar_nronota', 'por_pagina'],
         };
 
         foreach ($claves as $key) {
@@ -278,7 +278,7 @@ final class CotizacionListadoRetorno
 
         $permitidas = array_merge(
             [
-                'from', 'fechadesde', 'fechahasta', 'cotizacion', 'estado_mp', 'solo_asignadas',
+                'from', 'fechadesde', 'fechahasta', 'cotizacion', 'ocompra', 'estado_mp', 'solo_asignadas',
                 'orden_campo', 'orden_dir', 'page', 'buscar_nronota', 'por_pagina',
                 'fechaentregadesde', 'fechaentregahasta',
             ],

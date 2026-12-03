@@ -15,6 +15,7 @@ class CotizacionListadoRetornoTest extends TestCase
             'fechahasta' => '2026-08-01',
             'nronota' => 55,
             'cotizacion' => '',
+            'ocompra' => '2440-2288-AG26',
             'estado_mp' => '',
             'orden_campo' => 'nronota',
             'orden_dir' => 'DESC',
@@ -22,6 +23,7 @@ class CotizacionListadoRetornoTest extends TestCase
 
         $this->assertSame('listado', $q['from']);
         $this->assertSame('2026-01-01', $q['fechadesde']);
+        $this->assertSame('2440-2288-AG26', $q['ocompra']);
         $this->assertSame(55, $q['buscar_nronota']);
         $this->assertSame(3, $q['page']);
         $this->assertArrayNotHasKey('nronota', $q);

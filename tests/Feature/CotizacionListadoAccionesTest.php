@@ -888,6 +888,61 @@ class CotizacionListadoAccionesTest extends TestCase
         $response->assertDontSee('304-PEND', false);
     }
 
+    public function test_filtro_por_orden_compra_manual_y_mp(): void
+    {
+        $this->crearNota([
+            'nronota' => 401,
+            'usuario' => 'ejecutivo',
+            'fecha' => now()->subYear()->toDateString(),
+            'encargado' => '401-MANUAL',
+            'ocompra' => '2440-2288-AG26',
+            'empresa' => 'Empresa OC Manual',
+        ]);
+
+        $conOcMp = $this->crearNota([
+            'nronota' => 402,
+            'usuario' => 'ejecutivo',
+            'fecha' => now()->subYear()->toDateString(),
+            'encargado' => '402-MP',
+            'ocompra' => '',
+            'empresa' => 'Empresa OC MP',
+        ]);
+        NotaMpSeguimiento::query()->create([
+            'nronota' => $conOcMp->nronota,
+            'codigo_proceso' => '402-MP',
+            'resultado_propio' => 'cerrada',
+            'finalizado' => true,
+            'ocompra_mp' => '931-171-AG26',
+            'ultimo_consultado_en' => now(),
+        ]);
+
+        $this->crearNota([
+            'nronota' => 403,
+            'usuario' => 'ejecutivo',
+            'fecha' => now()->toDateString(),
+            'encargado' => '403-SIN',
+            'empresa' => 'Empresa Sin OC',
+        ]);
+
+        $listado = $this->app->make(\App\Services\NotaListadoService::class);
+
+        $idsManual = $listado->listar($this->ejecutivo, [
+            'ocompra' => '2440-2288',
+            'orden_campo' => 'nronota',
+            'orden_dir' => 'desc',
+        ], 20)->getCollection()->pluck('nronota')->map(fn ($n) => (int) $n)->all();
+
+        $this->assertSame([401], $idsManual);
+
+        $idsMp = $listado->listar($this->ejecutivo, [
+            'ocompra' => '931-171',
+            'orden_campo' => 'nronota',
+            'orden_dir' => 'desc',
+        ], 20)->getCollection()->pluck('nronota')->map(fn ($n) => (int) $n)->all();
+
+        $this->assertSame([402], $idsMp);
+    }
+
     private function crearNota(array $attrs = []): Nota
     {
         return Nota::query()->create(array_merge([

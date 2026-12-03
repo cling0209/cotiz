@@ -316,6 +316,7 @@ class CotizacionListadoController extends Controller
             'fechahasta' => $request->input('fechahasta'),
             'nronota' => $request->input('nronota'),
             'cotizacion' => $request->input('cotizacion'),
+            'ocompra' => $request->input('ocompra'),
             'estado_mp' => $request->input('estado_mp'),
             'solo_asignadas' => $request->boolean('solo_asignadas') ? '1' : null,
             'solo_ia_aplicada' => $request->boolean('solo_ia_aplicada') ? '1' : null,
@@ -331,11 +332,12 @@ class CotizacionListadoController extends Controller
     {
         $nronota = (int) $request->input('nronota', 0);
         $cotizacion = trim((string) $request->input('cotizacion', ''));
+        $ocompra = trim((string) $request->input('ocompra', ''));
 
         $fechadesde = $request->input('fechadesde');
         $fechahasta = $request->input('fechahasta');
 
-        if ($nronota === 0 && $cotizacion === '') {
+        if ($nronota === 0 && $cotizacion === '' && $ocompra === '') {
             $fechahasta = $fechahasta ?: now()->toDateString();
             $fechadesde = $fechadesde ?: now()->subMonths(7)->toDateString();
         }
@@ -361,6 +363,7 @@ class CotizacionListadoController extends Controller
         return [
             'nronota' => $nronota,
             'cotizacion' => $cotizacion,
+            'ocompra' => $ocompra,
             'fechadesde' => $fechadesde,
             'fechahasta' => $fechahasta,
             'estado_mp' => $estadoMp,

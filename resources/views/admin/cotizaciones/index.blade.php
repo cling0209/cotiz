@@ -63,6 +63,13 @@ $filtros,
                 <div class="col-md-auto">
                     <button type="submit" class="btn btn-secondary btn-sm">Buscar cotiz.</button>
                 </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="filtro-ocompra">N&ordm; OC</label>
+                    <input type="text" name="ocompra" id="filtro-ocompra" class="form-control form-control-sm" value="{{ $filtros['ocompra'] ?? '' }}" placeholder="Orden de compra">
+                </div>
+                <div class="col-md-auto">
+                    <button type="submit" class="btn btn-secondary btn-sm">Buscar OC</button>
+                </div>
                 <div class="col-md-auto">
                     <div class="form-check mb-0">
                         <input

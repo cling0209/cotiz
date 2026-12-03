@@ -10,6 +10,9 @@
 @if(!empty($filtros['cotizacion']))
     <input type="hidden" name="cotizacion" value="{{ $filtros['cotizacion'] }}">
 @endif
+@if(!empty($filtros['ocompra']))
+    <input type="hidden" name="ocompra" value="{{ $filtros['ocompra'] }}">
+@endif
 @if(!empty($filtros['estado_mp']))
     <input type="hidden" name="estado_mp" value="{{ $filtros['estado_mp'] }}">
 @endif
