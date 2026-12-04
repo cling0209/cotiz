@@ -555,6 +555,8 @@ class CompraAgilResultadosController extends Controller
             abort(404, $e->getMessage());
         }
 
+        // deleteFileAfterSend basta para el CSV; no borrar el dir en terminating
+        // (en tests Feature el terminating corre antes de poder leer el archivo).
         $response = response()->download(
             $download['path'],
             $download['filename'],
@@ -562,9 +564,6 @@ class CompraAgilResultadosController extends Controller
         )->deleteFileAfterSend(true);
 
         $this->reporteExports->forget($jobId);
-        app()->terminating(function () use ($jobId): void {
-            $this->reporteExports->cleanupDirectory($jobId);
-        });
 
         return $response;
     }

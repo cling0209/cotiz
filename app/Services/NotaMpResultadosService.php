@@ -3492,13 +3492,28 @@ class NotaMpResultadosService
      */
     private function buildProductosGanadosBaseQuery(array $filtros): \Illuminate\Database\Eloquent\Builder
     {
+        $exprAceptada = $this->sqlNotaAceptada('n');
+
         $query = NotaDetalle::query()
             ->join('notas as n', 'n.nronota', '=', 'notasdetalle.nronota')
             ->join('nota_mp_seguimientos as s', 's.nronota', '=', 'notasdetalle.nronota')
-            ->join('nota_mp_ofertas as o', 'o.nronota', '=', 'notasdetalle.nronota')
+            // LEFT: notas aceptadas locales pueden no tener oferta con proveedor_seleccionado
+            // (p. ej. MP cancelada) y aun así deben entrar al reporte.
+            ->leftJoin('nota_mp_ofertas as o', function ($join): void {
+                $join->on('o.nronota', '=', 'notasdetalle.nronota')
+                    ->where(function ($w): void {
+                        // Portable PG/SQLite: boolean true o entero 1.
+                        $w->where('o.proveedor_seleccionado', true)
+                            ->orWhere('o.proveedor_seleccionado', 1);
+                    });
+            })
             ->leftJoin('maeprod as mp', 'mp.prod_item', '=', 'notasdetalle.prod_item')
-            ->whereRaw('o.proveedor_seleccionado IS TRUE')
-            ->where('s.resultado_propio', 'cerrada')
+            ->where(function ($q) use ($exprAceptada): void {
+                $q->where(function ($cerrada): void {
+                    $cerrada->where('s.resultado_propio', 'cerrada')
+                        ->whereRaw('o.nronota IS NOT NULL');
+                })->orWhereRaw($exprAceptada);
+            })
             ->whereRaw("trim(coalesce(notasdetalle.prod_item, '')) <> ''")
             ->where('notasdetalle.prod_item', '!=', '0')
             ->whereRaw("upper(trim(notasdetalle.prod_item)) NOT LIKE 'NOK-%'");
@@ -3724,7 +3739,9 @@ class NotaMpResultadosService
 
         // Fecha O/C = Envío OC manual en la nota; si no, oc_fecha_envio de Mercado Público.
         if ($tipo === 'fecha_oc') {
-            $exprOc = 'COALESCE(n.fecha_envio_oc::timestamp, s.oc_fecha_envio)';
+            $exprOc = $query->getConnection()->getDriverName() === 'pgsql'
+                ? 'COALESCE(n.fecha_envio_oc::timestamp, s.oc_fecha_envio)'
+                : 'COALESCE(n.fecha_envio_oc, s.oc_fecha_envio)';
             if ($desde !== null) {
                 $query->whereRaw("{$exprOc} >= ?", [$desde]);
             }

@@ -24,6 +24,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Tests\TestCase;
 
 class CompraAgilResultadosTest extends TestCase
@@ -40,6 +42,21 @@ class CompraAgilResultadosTest extends TestCase
             'cotiz.mercadopublico.resultados_delay_ms' => 0,
             'cotiz.empresa_rut' => '76.779.675-7',
         ]);
+    }
+
+    /**
+     * BinaryFileResponse::getContent() no lee el archivo; hay que abrirlo.
+     */
+    private function contenidoDescargaCsv(TestResponse $response): string
+    {
+        $base = $response->baseResponse;
+        if ($base instanceof BinaryFileResponse) {
+            $path = $base->getFile()->getPathname();
+
+            return is_file($path) ? (string) file_get_contents($path) : '';
+        }
+
+        return (string) $response->getContent();
     }
 
     public function test_solo_admin_ve_menu_resultados(): void
@@ -3502,13 +3519,14 @@ class CompraAgilResultadosTest extends TestCase
 
         $this->assertSame('completed', $estado->json('status'));
         $this->assertSame(100, $estado->json('percent'));
+        $this->assertSame(1, (int) $estado->json('row_count'));
 
         $csv = $this->actingAs($admin)
             ->get(route('admin.compra-agil.resultados.reportes.exportaciones.descargar', ['jobId' => $jobId]))
             ->assertOk()
             ->assertHeader('content-type', 'text/csv; charset=Windows-1252');
 
-        $csvBody = $csv->getContent();
+        $csvBody = $this->contenidoDescargaCsv($csv);
         $this->assertStringContainsString("sep=;\r\n", $csvBody);
         $this->assertStringContainsString('P001', $csvBody);
         $this->assertStringContainsString('Nombre maestro P001', $csvBody);
@@ -3540,13 +3558,14 @@ class CompraAgilResultadosTest extends TestCase
             ->get(route('admin.compra-agil.resultados.reportes.exportaciones.descargar', ['jobId' => $jobRomulo]))
             ->assertOk();
 
-        $this->assertStringContainsString('P002', $csvRomulo->getContent());
-        $this->assertStringContainsString('Nombre maestro P002', $csvRomulo->getContent());
-        $this->assertStringNotContainsString('PERFORADORA METAL 2 DEDOS', $csvRomulo->getContent());
-        $this->assertStringContainsString('15000', $csvRomulo->getContent());
-        $this->assertStringNotContainsString('45101903', $csvRomulo->getContent());
-        $this->assertStringNotContainsString('Perforadoras de papel', $csvRomulo->getContent());
-        $this->assertStringNotContainsString('P001', $csvRomulo->getContent());
+        $csvRomuloBody = $this->contenidoDescargaCsv($csvRomulo);
+        $this->assertStringContainsString('P002', $csvRomuloBody);
+        $this->assertStringContainsString('Nombre maestro P002', $csvRomuloBody);
+        $this->assertStringNotContainsString('PERFORADORA METAL 2 DEDOS', $csvRomuloBody);
+        $this->assertStringContainsString('15000', $csvRomuloBody);
+        $this->assertStringNotContainsString('45101903', $csvRomuloBody);
+        $this->assertStringNotContainsString('Perforadoras de papel', $csvRomuloBody);
+        $this->assertStringNotContainsString('P001', $csvRomuloBody);
 
         $encolarDetalle = $this->actingAs($admin)
             ->postJson(route('admin.compra-agil.resultados.reportes.productos-ganados.generar'), [
@@ -3564,7 +3583,7 @@ class CompraAgilResultadosTest extends TestCase
             ->get(route('admin.compra-agil.resultados.reportes.exportaciones.descargar', ['jobId' => $jobDetalle]))
             ->assertOk();
 
-        $detalleBody = $csvDetalle->getContent();
+        $detalleBody = $this->contenidoDescargaCsv($csvDetalle);
         $ansi = static fn (string $s): string => mb_convert_encoding($s, 'Windows-1252', 'UTF-8');
         $this->assertStringContainsString("sep=;\r\n", $detalleBody);
         $this->assertStringContainsString($ansi('Número nota'), $detalleBody);
@@ -3674,6 +3693,74 @@ class CompraAgilResultadosTest extends TestCase
             ->assertSee('proveedor de esta instancia', false);
     }
 
+    public function test_reporte_productos_ganados_incluye_aceptada_aunque_mp_este_cancelada(): void
+    {
+        config([
+            'cotiz.empresa_rut' => '76.356.855-5',
+            'cotiz.reicol_rut' => '76.356.855-5',
+            'cotiz.romulo_rut' => '76.185.139-K',
+        ]);
+
+        Maeprod::query()->create([
+            'prod_item' => 'ACEPT02',
+            'prod_nombre' => 'Producto aceptada cancelada MP',
+        ]);
+
+        Nota::query()->create([
+            'nronota' => 16694,
+            'descripcion' => 'Test aceptada con MP cancelada',
+            'fecha' => '2026-09-10',
+            'usuario' => 'admin',
+            'empresa' => 'ORGANISMO PRUEBA',
+            'encargado' => '2429-1009-COT26',
+            'ocompra' => '2429-1302-AG26',
+            'estado' => 'aceptada',
+            'fecha_envio_oc' => '2026-11-06',
+            'nota_softland' => 96694,
+            'enviadoapi' => 0,
+            'factor_precio_venta' => 1.22,
+        ]);
+
+        NotaMpSeguimiento::query()->create([
+            'nronota' => 16694,
+            'codigo_proceso' => '2429-1009-COT26',
+            'fecha_publicacion' => '2026-09-10 20:01:00',
+            'fecha_cierre' => '2026-09-11 20:30:00',
+            'resultado_propio' => 'cancelada',
+            'estado_mp_codigo' => 'cancelada',
+            'estado_mp_glosa' => 'Cancelada',
+            'finalizado' => true,
+        ]);
+
+        NotaDetalle::query()->create([
+            'nronota' => 16694,
+            'prod_item' => 'ACEPT02',
+            'prod_valor' => 647,
+            'cantidad' => 10,
+            'fechahora' => now(),
+            'orden' => 1,
+        ]);
+
+        $svc = app(\App\Services\NotaMpResultadosService::class);
+        $filtrosBase = [
+            'fecha_desde' => '2026-11-01',
+            'fecha_hasta' => '2026-11-30',
+            'tipo_fecha' => 'fecha_oc',
+        ];
+
+        $detalle = $svc->productosGanadosDetalleExportar($filtrosBase + ['ganador' => 'todos']);
+        $mine = $detalle->where('nronota', 16694);
+        $this->assertCount(1, $mine);
+        $this->assertSame('Reicol', $mine->first()->proveedor_seleccionado);
+        $this->assertSame('2429-1009-COT26', $mine->first()->numero_cotizacion);
+
+        $reicol = $svc->productosGanadosDetalleExportar($filtrosBase + ['ganador' => 'reicol']);
+        $this->assertCount(1, $reicol->where('nronota', 16694));
+
+        $otros = $svc->productosGanadosDetalleExportar($filtrosBase + ['ganador' => 'otros']);
+        $this->assertTrue($otros->where('nronota', 16694)->isEmpty());
+    }
+
     public function test_reporte_productos_ganados_usa_descripcion_maestro_si_no_esta_en_maeprod(): void
     {
         config([
@@ -3752,9 +3839,10 @@ class CompraAgilResultadosTest extends TestCase
             ]))
             ->assertOk();
 
-        $this->assertStringContainsString('SIN-MAE', $csvDetalle->getContent());
-        $this->assertStringContainsString('Desc maestro desde nota', $csvDetalle->getContent());
-        $this->assertStringContainsString('Desc agile fallback', $csvDetalle->getContent());
+        $detalleBody = $this->contenidoDescargaCsv($csvDetalle);
+        $this->assertStringContainsString('SIN-MAE', $detalleBody);
+        $this->assertStringContainsString('Desc maestro desde nota', $detalleBody);
+        $this->assertStringContainsString('Desc agile fallback', $detalleBody);
 
         $encolarResumen = $this->actingAs($admin)
             ->postJson(route('admin.compra-agil.resultados.reportes.productos-ganados.generar'), [
@@ -3773,11 +3861,12 @@ class CompraAgilResultadosTest extends TestCase
             ]))
             ->assertOk();
 
-        $this->assertStringContainsString('SIN-MAE', $csvResumen->getContent());
-        $this->assertStringContainsString('Desc maestro desde nota', $csvResumen->getContent());
-        $this->assertStringNotContainsString('Desc agile fallback', $csvResumen->getContent());
-        $this->assertStringNotContainsString('Producto Agile (MP)', $csvResumen->getContent());
-        $this->assertStringContainsString('6000', $csvResumen->getContent());
+        $resumenBody = $this->contenidoDescargaCsv($csvResumen);
+        $this->assertStringContainsString('SIN-MAE', $resumenBody);
+        $this->assertStringContainsString('Desc maestro desde nota', $resumenBody);
+        $this->assertStringNotContainsString('Desc agile fallback', $resumenBody);
+        $this->assertStringNotContainsString('Producto Agile (MP)', $resumenBody);
+        $this->assertStringContainsString('6000', $resumenBody);
     }
 
     public function test_reporte_productos_ganados_detalle_usa_solo_descripcion_agile_de_la_nota(): void
@@ -3856,12 +3945,13 @@ class CompraAgilResultadosTest extends TestCase
             ->assertOk()
             ->assertJsonPath('ok', true);
 
-        $csv = $this->actingAs($admin)
-            ->get(route('admin.compra-agil.resultados.reportes.exportaciones.descargar', [
-                'jobId' => $encolar->json('job_id'),
-            ]))
-            ->assertOk()
-            ->getContent();
+        $csv = $this->contenidoDescargaCsv(
+            $this->actingAs($admin)
+                ->get(route('admin.compra-agil.resultados.reportes.exportaciones.descargar', [
+                    'jobId' => $encolar->json('job_id'),
+                ]))
+                ->assertOk()
+        );
 
         $this->assertStringContainsString('FUNDA01', $csv);
         $this->assertStringContainsString('FUNDA PLASTICA ADIX CARTA', $csv);
@@ -3890,12 +3980,13 @@ class CompraAgilResultadosTest extends TestCase
             ->assertOk()
             ->assertJsonPath('ok', true);
 
-        $csv = $this->actingAs($admin)
-            ->get(route('admin.compra-agil.resultados.reportes.exportaciones.descargar', [
-                'jobId' => $encolar->json('job_id'),
-            ]))
-            ->assertOk()
-            ->getContent();
+        $csv = $this->contenidoDescargaCsv(
+            $this->actingAs($admin)
+                ->get(route('admin.compra-agil.resultados.reportes.exportaciones.descargar', [
+                    'jobId' => $encolar->json('job_id'),
+                ]))
+                ->assertOk()
+        );
 
         $ansi = static fn (string $s): string => mb_convert_encoding($s, 'Windows-1252', 'UTF-8');
         $this->assertStringContainsString($ansi('Código producto maestro'), $csv);
