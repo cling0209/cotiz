@@ -10,7 +10,9 @@
             Productos de procesos con seguimiento <strong>Cerrada</strong> y proveedor seleccionado,
             o cotizaciones <strong>aceptadas</strong> en este sitio (aunque Mercado Público figure cancelada
             o sin proveedor seleccionado).
-            Código, cantidad y monto desde el detalle de la cotización; nombre desde el maestro de productos.
+            Código, cantidad y monto desde el detalle de la cotización; nombre desde el maestro de productos
+            (si la línea está pendiente de vínculo, el código sale como <code>NOK-*</code> y el nombre
+            desde la descripción de la línea / Agile).
             En formato <strong>Detalle</strong> también incluye el producto Agile (MP)
             desde el detalle de la nota (<code>prod_descripcion_agile</code>).
             Filtre por cierre de publicación, publicación o fecha O/C, y por proveedor:

@@ -3514,9 +3514,10 @@ class NotaMpResultadosService
                         ->whereRaw('o.nronota IS NOT NULL');
                 })->orWhereRaw($exprAceptada);
             })
+            // Incluye líneas pendientes de vínculo (NOK-*): salen con ese código y
+            // el nombre desde descripción maestro/agile de la línea (LEFT JOIN maeprod).
             ->whereRaw("trim(coalesce(notasdetalle.prod_item, '')) <> ''")
-            ->where('notasdetalle.prod_item', '!=', '0')
-            ->whereRaw("upper(trim(notasdetalle.prod_item)) NOT LIKE 'NOK-%'");
+            ->where('notasdetalle.prod_item', '!=', '0');
 
         $this->aplicarFiltroCodigoCaEnNotas($query, 'n.encargado');
         $this->aplicarFiltroProveedorGrupoReporte($query, $filtros['ganador'] ?? 'todos');
