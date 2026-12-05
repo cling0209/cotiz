@@ -538,6 +538,32 @@ class NotaDetalleService
     }
 
     /**
+     * Prefijo de sitio para códigos pendientes: Reicol = RE, Romulo = RO.
+     * Se resuelve por cotiz.empresa_rut vs reicol_rut / romulo_rut.
+     */
+    public static function prefijoSitioNok(): string
+    {
+        $normalizar = static function (string $rut): string {
+            return strtoupper((string) preg_replace('/[^0-9Kk]/', '', $rut));
+        };
+
+        $empresa = $normalizar((string) config('cotiz.empresa_rut', ''));
+        $romulo = $normalizar((string) config('cotiz.romulo_rut', '76.185.139-K'));
+        $reicol = $normalizar((string) config('cotiz.reicol_rut', '76.356.855-5'));
+
+        if ($empresa !== '' && $empresa === $romulo) {
+            return 'RO';
+        }
+
+        if ($empresa !== '' && $empresa === $reicol) {
+            return 'RE';
+        }
+
+        // Instancia por defecto del proyecto = Reicol.
+        return 'RE';
+    }
+
+    /**
      * Línea que cotiza un pack de N con N unidades del producto: su precio no es el del producto,
      * así que no se aprende como vínculo 1 a 1 descripción → producto.
      */
@@ -551,11 +577,15 @@ class NotaDetalleService
         return preg_match('/^Pack de \d+:/', trim((string) $observacion)) === 1;
     }
 
-    public static function codigoNokParaOrden(int $orden): string
+    /**
+     * Código temporal sin match en maestro: NOK-{RE|RO}-{nronota}-{orden}.
+     */
+    public static function codigoNokParaOrden(int $orden, int $nronota = 0): string
     {
         $orden = max(1, $orden);
+        $nronota = max(0, $nronota);
 
-        return 'NOK-'.$orden;
+        return 'NOK-'.self::prefijoSitioNok().'-'.$nronota.'-'.$orden;
     }
 
     public static function lineaPendienteVinculo(
@@ -585,7 +615,7 @@ class NotaDetalleService
     }
 
     /**
-     * Línea sin match en maestro: código NOK-{orden}, descripción Agile en la línea.
+     * Línea sin match en maestro: código NOK-{RE|RO}-{nronota}-{orden}, descripción Agile en la línea.
      * No crea maeprod ni guarda aprendizaje de vínculo.
      */
     public function agregarLineaAgilePendiente(
@@ -603,7 +633,7 @@ class NotaDetalleService
                 $orden = 1;
             }
 
-            $prodItem = self::codigoNokParaOrden($orden);
+            $prodItem = self::codigoNokParaOrden($orden, (int) $nota->nronota);
             $agileId = trim($idAgile);
             $agileDesc = trim($descripcionAgile);
 
@@ -681,7 +711,7 @@ class NotaDetalleService
                 $observacion = trim((string) ($linea['observacion'] ?? ''));
 
                 if (! empty($linea['pendiente'])) {
-                    $prodItem = self::codigoNokParaOrden($orden);
+                    $prodItem = self::codigoNokParaOrden($orden, (int) $nota->nronota);
                     $row = [
                         'nronota' => $nota->nronota,
                         'prod_item' => $prodItem,

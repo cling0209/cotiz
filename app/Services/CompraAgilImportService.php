@@ -701,7 +701,7 @@ class CompraAgilImportService
 
     /**
      * Solo vínculo firme (aprendizaje). No corre similitud maeprod:
-     * las sugerencias quedan como NOK-{orden} para vincular después con Buscar.
+     * las sugerencias quedan como NOK-{RE|RO}-{nronota}-{orden} para vincular después con Buscar.
      *
      * @return ?array{prod_item: string, prod_nombre: string, prod_valor: int, prod_valor_costo: int}
      */

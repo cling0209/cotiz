@@ -110,15 +110,24 @@ TXT;
         $lineas = NotaDetalle::query()->where('nronota', $nota->nronota)->orderBy('orden')->get();
         $this->assertCount(2, $lineas);
         $this->assertTrue(NotaDetalleService::lineaPendienteVinculo($lineas->first()));
-        $this->assertSame('NOK-1', $lineas->first()->prod_item);
-        $this->assertSame('NOK-2', $lineas->get(1)->prod_item);
+        $this->assertSame(
+            NotaDetalleService::codigoNokParaOrden(1, (int) $nota->nronota),
+            $lineas->first()->prod_item,
+        );
+        $this->assertSame(
+            NotaDetalleService::codigoNokParaOrden(2, (int) $nota->nronota),
+            $lineas->get(1)->prod_item,
+        );
         $this->assertStringContainsString('LIMPIADOR', (string) $lineas->first()->prod_descripcion_agile);
         $this->assertFalse(
             Maeprod::query()->where('prod_item', 'like', 'NOK-%')->exists(),
         );
         $this->assertFalse(
             AgileMaeprod::query()
-                ->whereIn('prod_item', ['NOK-1', 'NOK-2'])
+                ->whereIn('prod_item', [
+                    NotaDetalleService::codigoNokParaOrden(1, (int) $nota->nronota),
+                    NotaDetalleService::codigoNokParaOrden(2, (int) $nota->nronota),
+                ])
                 ->exists(),
         );
     }
@@ -732,14 +741,20 @@ TXT;
             ->get();
 
         $this->assertCount(2, $lineas);
-        $this->assertSame('NOK-1', $lineas[0]->prod_item);
+        $this->assertSame(
+            NotaDetalleService::codigoNokParaOrden(1, (int) $nota->nronota),
+            $lineas[0]->prod_item,
+        );
         $this->assertSame(1, (int) $lineas[0]->orden);
         $this->assertSame('99990001', $lineas[0]->prod_item_agile);
         $this->assertStringContainsString('TORNILLO', (string) $lineas[0]->prod_descripcion_agile);
         $this->assertStringContainsString('TORNILLO', (string) $lineas[0]->prod_descripcion_maestro);
         $this->assertTrue(NotaDetalleService::lineaPendienteVinculo($lineas[0]));
 
-        $this->assertSame('NOK-2', $lineas[1]->prod_item);
+        $this->assertSame(
+            NotaDetalleService::codigoNokParaOrden(2, (int) $nota->nronota),
+            $lineas[1]->prod_item,
+        );
         $this->assertSame(2, (int) $lineas[1]->orden);
         $this->assertTrue(NotaDetalleService::lineaPendienteVinculo($lineas[1]));
 
@@ -749,7 +764,10 @@ TXT;
         );
         $this->assertFalse(
             AgileMaeprod::query()
-                ->whereIn('prod_item', ['NOK-1', 'NOK-2'])
+                ->whereIn('prod_item', [
+                    NotaDetalleService::codigoNokParaOrden(1, (int) $nota->nronota),
+                    NotaDetalleService::codigoNokParaOrden(2, (int) $nota->nronota),
+                ])
                 ->exists(),
             'No debe guardar aprendizaje con códigos NOK',
         );

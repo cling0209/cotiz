@@ -109,7 +109,23 @@ class NotaDetalleResolveProductoTest extends TestCase
         ]);
 
         $this->assertTrue(NotaDetalleService::esCodigoNokPendiente('NOK-3'));
-        $this->assertSame('NOK-3', NotaDetalleService::codigoNokParaOrden(3));
+        $this->assertTrue(NotaDetalleService::esCodigoNokPendiente('NOK-RE-17461-1'));
+        $this->assertTrue(NotaDetalleService::esCodigoNokPendiente('NOK-RO-99-2'));
         $this->assertTrue(NotaDetalleService::lineaPendienteVinculo($linea));
+    }
+
+    public function test_codigo_nok_incluye_sitio_nota_y_orden(): void
+    {
+        config([
+            'cotiz.empresa_rut' => '76.356.855-5',
+            'cotiz.reicol_rut' => '76.356.855-5',
+            'cotiz.romulo_rut' => '76.185.139-K',
+        ]);
+        $this->assertSame('RE', NotaDetalleService::prefijoSitioNok());
+        $this->assertSame('NOK-RE-17461-1', NotaDetalleService::codigoNokParaOrden(1, 17461));
+
+        config(['cotiz.empresa_rut' => '76.185.139-K']);
+        $this->assertSame('RO', NotaDetalleService::prefijoSitioNok());
+        $this->assertSame('NOK-RO-17461-3', NotaDetalleService::codigoNokParaOrden(3, 17461));
     }
 }
