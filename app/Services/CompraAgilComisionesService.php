@@ -34,9 +34,6 @@ class CompraAgilComisionesService
 
     public const ZONA_REGION = 'Región';
 
-    /** @var list<string>|null */
-    private ?array $rutsGanadorasNorm = null;
-
     public function factorComisionBase(): float
     {
         return (float) config('cotiz.comisiones.factor_base', 1.2);
@@ -99,7 +96,7 @@ class CompraAgilComisionesService
     /**
      * Resumen por ejecutivo y zona (Metropolitana / Región).
      * - Costo / Venta / Venta 1.2 / Utilidad / Comisión: solo ganadas
-     *   (cerrada propia / aceptada, igual que productos proveedor seleccionado).
+     *   (cerrada + oferta seleccionada del sitio / aceptada; igual que productos).
      * - Pago: todas las cotizaciones del grupo en las que esta empresa participó en MP.
      * - A pagar = comisión (ganadas) + pago (participaciones).
      * Si la nota no tiene región, la zona se deduce por factor (1,22 = RM).
@@ -499,43 +496,65 @@ class CompraAgilComisionesService
     /**
      * Fecha mostrada/filtrada en Comisiones (mismo origen que «Fecha O/C» del reporte
      * Productos proveedor seleccionado):
-     * - proveedor propio (RUT ganador de esta instancia o nota aceptada aquí):
-     *   COALESCE(notas.fecha_envio_oc, oc_fecha_envio MP); si faltan ambas, fecha_ultimo_cambio
+     * - ganada (aceptada o cerrada con oferta proveedor seleccionado del sitio):
+     *   COALESCE(notas.fecha_envio_oc, oc_fecha_envio MP) — sin fallback a último cambio
      * - resto (ajena / desierta / cancelada sin aceptación local): fecha_ultimo_cambio
      *
      * @return array{0: string, 1: list<string>}
      */
     private function sqlExpresionFechaEnvioVisible(string $alias = 'nota_mp_seguimientos'): array
     {
-        $ruts = $this->rutsGanadorasNormalizados();
-        $rutNormSql = "regexp_replace(upper(coalesce({$alias}.rut_ganador, '')), '[^0-9K]', '', 'g')";
         $exprAceptada = "EXISTS (
             SELECT 1 FROM notas n
             WHERE n.nronota = {$alias}.nronota
               AND lower(trim(coalesce(n.estado, ''))) = 'aceptada'
         )";
+        [$exprOfertaSitio, $bindingsOferta] = $this->sqlExpresionOfertaSeleccionadaDelSitio($alias);
 
-        $whenParts = [$exprAceptada];
-        $bindings = [];
-        if ($ruts !== []) {
-            $placeholders = implode(',', array_fill(0, count($ruts), '?'));
-            array_unshift(
-                $whenParts,
-                "({$alias}.resultado_propio = 'cerrada' AND {$rutNormSql} IN ({$placeholders}))",
-            );
-            $bindings = $ruts;
-        }
-
-        $whenSql = implode("\n             OR ", $whenParts);
+        $whenSql = "{$exprAceptada}
+             OR ({$alias}.resultado_propio = 'cerrada' AND {$exprOfertaSitio})";
         $sql = "CASE
             WHEN {$whenSql}
             THEN COALESCE(
                 (SELECT n.fecha_envio_oc FROM notas n WHERE n.nronota = {$alias}.nronota),
-                {$alias}.oc_fecha_envio,
-                {$alias}.fecha_ultimo_cambio
+                {$alias}.oc_fecha_envio
             )
             ELSE {$alias}.fecha_ultimo_cambio
         END";
+
+        return [$sql, $bindingsOferta];
+    }
+
+    /**
+     * EXISTS oferta con proveedor_seleccionado de esta instancia (mismo criterio PHP).
+     *
+     * @return array{0: string, 1: list<string>}
+     */
+    private function sqlExpresionOfertaSeleccionadaDelSitio(string $aliasSeg = 'nota_mp_seguimientos'): array
+    {
+        $rutPropio = $this->rutNormalizado((string) config('cotiz.empresa_rut', ''));
+        $sitio = $this->etiquetaSitioActual();
+        $bindings = [];
+        $conds = ['(o.es_propio IS TRUE OR o.es_propio = 1)'];
+
+        if ($rutPropio !== '') {
+            $conds[] = "regexp_replace(upper(coalesce(o.rut_proveedor, '')), '[^0-9K]', '', 'g') = ?";
+            $bindings[] = $rutPropio;
+        }
+
+        if ($sitio === 'reicol') {
+            $conds[] = "lower(coalesce(o.razon_social, '')) like '%reicol%'";
+        } elseif ($sitio === 'romulo') {
+            $conds[] = "(lower(coalesce(o.razon_social, '')) like '%romulo%' OR lower(coalesce(o.razon_social, '')) like '%rómulo%')";
+        }
+
+        $orSql = implode(' OR ', $conds);
+        $sql = "EXISTS (
+            SELECT 1 FROM nota_mp_ofertas o
+            WHERE o.nronota = {$aliasSeg}.nronota
+              AND (o.proveedor_seleccionado IS TRUE OR o.proveedor_seleccionado = 1)
+              AND ({$orSql})
+        )";
 
         return [$sql, $bindings];
     }
@@ -561,7 +580,8 @@ class CompraAgilComisionesService
                 }
             }
 
-            return $seg->oc_fecha_envio ?? $seg->fecha_ultimo_cambio;
+            // Igual que productos Fecha O/C: sin fallback a fecha_ultimo_cambio.
+            return $seg->oc_fecha_envio;
         }
 
         return $seg->fecha_ultimo_cambio;
@@ -603,37 +623,9 @@ class CompraAgilComisionesService
     }
 
     /**
-     * Solo la empresa de esta instancia: Reicol y Romulo se tratan como empresas distintas.
-     *
-     * @return list<string>
-     */
-    private function rutsGanadorasNormalizados(): array
-    {
-        if ($this->rutsGanadorasNorm !== null) {
-            return $this->rutsGanadorasNorm;
-        }
-
-        $this->rutsGanadorasNorm = array_values(array_filter([
-            $this->rutNormalizado((string) config('cotiz.empresa_rut', '')),
-        ]));
-
-        return $this->rutsGanadorasNorm;
-    }
-
-    private function esGanadaPropia(?string $rutGanador): bool
-    {
-        $rutNorm = $this->rutNormalizado((string) ($rutGanador ?? ''));
-        if ($rutNorm === '') {
-            return false;
-        }
-
-        return in_array($rutNorm, $this->rutsGanadorasNormalizados(), true);
-    }
-
-    /**
      * Ganada para comisión = mismo criterio que «Productos proveedor seleccionado» para este sitio:
      * - cotización aceptada aquí, o
-     * - seguimiento cerrada y proveedor seleccionado / ganador de esta instancia.
+     * - seguimiento cerrada con oferta proveedor seleccionado de esta instancia.
      * No exige código de orden de compra (el reporte de productos tampoco).
      */
     private function esGanadaParaComision(NotaMpSeguimiento $seg): bool
@@ -642,8 +634,9 @@ class CompraAgilComisionesService
     }
 
     /**
-     * Proveedor de esta instancia (alineado al reporte de productos):
-     * aceptada local, o cerrada con proveedor seleccionado / RUT ganador propio.
+     * Proveedor de esta instancia (mismo universo que «Productos proveedor seleccionado»):
+     * aceptada local, o cerrada con oferta marcada proveedor seleccionado de este sitio.
+     * No basta el RUT ganador MP sin oferta seleccionada (el reporte de productos tampoco).
      */
     private function esProveedorPropioParaComision(NotaMpSeguimiento $seg): bool
     {
@@ -654,10 +647,6 @@ class CompraAgilComisionesService
 
         if ((string) ($seg->resultado_propio ?? '') !== 'cerrada') {
             return false;
-        }
-
-        if ($this->esGanadaPropia($seg->rut_ganador)) {
-            return true;
         }
 
         return $this->tieneProveedorSeleccionadoDelSitio($seg);
@@ -921,11 +910,26 @@ class CompraAgilComisionesService
     }
 
     /**
+     * Líneas con código producto usable (mismo filtro que productos proveedor seleccionado).
+     *
+     * @param  Collection<int, NotaDetalle>|\Illuminate\Database\Eloquent\Collection<int, NotaDetalle>  $detalle
+     * @return Collection<int, NotaDetalle>
+     */
+    private function lineasDetalleParaMontos($detalle): Collection
+    {
+        return collect($detalle)->filter(function (NotaDetalle $linea): bool {
+            $item = trim((string) ($linea->prod_item ?? ''));
+
+            return $item !== '' && $item !== '0';
+        })->values();
+    }
+
+    /**
      * @param  Collection<int, NotaDetalle>|\Illuminate\Database\Eloquent\Collection<int, NotaDetalle>  $detalle
      */
     private function costoNota($detalle): int
     {
-        return (int) $detalle->sum(
+        return (int) $this->lineasDetalleParaMontos($detalle)->sum(
             fn(NotaDetalle $linea) => (int) $linea->prod_valor_costo * (int) $linea->cantidad
         );
     }
@@ -937,7 +941,7 @@ class CompraAgilComisionesService
      */
     private function ventaNota($detalle): int
     {
-        return (int) $detalle->sum(
+        return (int) $this->lineasDetalleParaMontos($detalle)->sum(
             fn(NotaDetalle $linea) => (int) $linea->prod_valor * (int) $linea->cantidad
         );
     }

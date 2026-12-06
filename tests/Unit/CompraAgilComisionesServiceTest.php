@@ -52,14 +52,23 @@ class CompraAgilComisionesServiceTest extends TestCase
 
         $lineas = collect([
             new \App\Models\NotaDetalle([
+                'prod_item' => 'PROD1',
                 'prod_valor' => 1000,
                 'prod_valor_costo' => 800,
                 'cantidad' => 2,
             ]),
             new \App\Models\NotaDetalle([
+                'prod_item' => 'PROD2',
                 'prod_valor' => 500,
                 'prod_valor_costo' => 400,
                 'cantidad' => 3,
+            ]),
+            // Sin código producto: no suma (igual que productos proveedor seleccionado).
+            new \App\Models\NotaDetalle([
+                'prod_item' => '',
+                'prod_valor' => 9999,
+                'prod_valor_costo' => 9999,
+                'cantidad' => 1,
             ]),
         ]);
 
@@ -113,9 +122,17 @@ class CompraAgilComisionesServiceTest extends TestCase
             return $s;
         };
 
-        // Cerrada + RUT propio: ganada aunque no haya OC (igual que productos).
-        $this->assertTrue($esGanada->invoke($service, $seg('76.111.111-1')));
-        $this->assertTrue($esGanada->invoke($service, $seg('76.111.111-1', 'cerrada', 'pendiente', null)));
+        // Cerrada + RUT propio pero sin oferta proveedor_seleccionado: no (igual que productos).
+        $this->assertFalse($esGanada->invoke($service, $seg('76.111.111-1')));
+        $this->assertFalse($esGanada->invoke($service, $seg('76.111.111-1', 'cerrada', 'pendiente', null)));
+
+        // Cerrada + oferta seleccionada del sitio (RUT): sí, aunque no haya OC.
+        $this->assertTrue($esGanada->invoke($service, $seg('76.111.111-1', 'cerrada', 'pendiente', [
+            'proveedor_seleccionado' => true,
+            'es_propio' => false,
+            'rut_proveedor' => '76.111.111-1',
+            'razon_social' => 'REICOL SPA',
+        ])));
 
         // Otra empresa del grupo / ajeno: no.
         $this->assertFalse($esGanada->invoke($service, $seg('76.222.222-2')));
@@ -215,6 +232,15 @@ class CompraAgilComisionesServiceTest extends TestCase
             'oc_fecha_envio' => $envio,
             'fecha_ultimo_cambio' => $cambio,
         ]);
+        $ofertaPropia = new \App\Models\NotaMpOferta;
+        $ofertaPropia->setRawAttributes([
+            'proveedor_seleccionado' => 'true',
+            'es_propio' => 'true',
+            'rut_proveedor' => '76.111.111-1',
+            'razon_social' => 'REICOL SPA',
+        ], true);
+        $propia->setRelation('ofertas', collect([$ofertaPropia]));
+        $propia->setRelation('nota', new \App\Models\Nota(['estado' => 'pendiente']));
         $this->assertTrue($envio->equalTo($fecha->invoke($service, $propia)));
 
         $ajena = new \App\Models\NotaMpSeguimiento([
@@ -224,6 +250,7 @@ class CompraAgilComisionesServiceTest extends TestCase
             'fecha_ultimo_cambio' => $cambio,
         ]);
         $ajena->setRelation('nota', new \App\Models\Nota(['estado' => 'pendiente']));
+        $ajena->setRelation('ofertas', collect());
         $this->assertTrue($cambio->equalTo($fecha->invoke($service, $ajena)));
 
         $desierta = new \App\Models\NotaMpSeguimiento([
@@ -270,6 +297,14 @@ class CompraAgilComisionesServiceTest extends TestCase
             'oc_fecha_envio' => $envioMp,
             'fecha_ultimo_cambio' => $cambio,
         ]);
+        $oferta = new \App\Models\NotaMpOferta;
+        $oferta->setRawAttributes([
+            'proveedor_seleccionado' => 'true',
+            'es_propio' => 'true',
+            'rut_proveedor' => '76.111.111-1',
+            'razon_social' => 'REICOL SPA',
+        ], true);
+        $seg->setRelation('ofertas', collect([$oferta]));
         $nota = new \App\Models\Nota(['fecha_envio_oc' => $manual]);
         $nota->setRelation('mpSeguimiento', $seg);
 
@@ -349,13 +384,18 @@ class CompraAgilComisionesServiceTest extends TestCase
 
         $detalle = collect([
             new \App\Models\NotaDetalle([
+                'prod_item' => 'PROD1',
                 'prod_valor' => 1000,
                 'prod_valor_costo' => 500,
                 'cantidad' => 2,
             ]),
         ]);
 
-        $armar = function (string $rut, string $resultado = 'cerrada') use ($detalle): \App\Models\NotaMpSeguimiento {
+        $armar = function (
+            string $rut,
+            string $resultado = 'cerrada',
+            bool $conOfertaSitio = false,
+        ) use ($detalle): \App\Models\NotaMpSeguimiento {
             $nota = new \App\Models\Nota([
                 'usuario' => 'ej',
                 'factor_precio_venta' => 1.3,
@@ -371,17 +411,33 @@ class CompraAgilComisionesServiceTest extends TestCase
                 'codigo_proceso' => 'CA-1',
             ]);
             $seg->setRelation('nota', $nota);
-            $seg->setRelation('ofertas', collect());
+            if ($conOfertaSitio) {
+                $oferta = new \App\Models\NotaMpOferta;
+                $oferta->setRawAttributes([
+                    'proveedor_seleccionado' => 'true',
+                    'es_propio' => 'true',
+                    'rut_proveedor' => '76.111.111-1',
+                    'razon_social' => 'REICOL SPA',
+                ], true);
+                $seg->setRelation('ofertas', collect([$oferta]));
+            } else {
+                $seg->setRelation('ofertas', collect());
+            }
 
             return $seg;
         };
 
-        $ganada = $enriquecer->invoke($service, $armar('76.111.111-1'));
+        $ganada = $enriquecer->invoke($service, $armar('76.111.111-1', 'cerrada', true));
         $this->assertTrue($ganada->es_ganada);
         $this->assertSame(2000, $ganada->venta);
         $this->assertSame(1000, $ganada->costo);
         $this->assertSame(1000, $ganada->utilidad);
         $this->assertSame(200, $ganada->comision_20);
+
+        // RUT propio sin oferta seleccionada: no es ganada (igual productos).
+        $soloRut = $enriquecer->invoke($service, $armar('76.111.111-1'));
+        $this->assertFalse($soloRut->es_ganada);
+        $this->assertSame(0, $soloRut->venta);
 
         $ajena = $enriquecer->invoke($service, $armar('11.111.111-1'));
         $this->assertFalse($ajena->es_ganada);

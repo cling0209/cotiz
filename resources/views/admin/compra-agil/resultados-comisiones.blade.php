@@ -21,15 +21,15 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
     <p class="text-muted small mb-3">
         Solo cotizaciones con seguimiento <strong>cerrada</strong>, <strong>desierta</strong> o <strong>cancelada</strong>.
         La columna de fecha usa el mismo criterio que <strong>Fecha O/C</strong> del reporte de productos
-        cuando es proveedor de esta instancia (cerrada con proveedor seleccionado / ganador propio <strong>o</strong> cotización <strong>aceptada</strong> aquí):
-        envío OC <strong>manual de la nota</strong> si existe; si no, <strong>Mercado Público</strong>; si no hay ninguna, la
-        <strong>última modificación</strong>. En el resto (ajena / desierta / cancelada sin aceptación local) solo la última modificación.
+        cuando es ganada (cerrada con oferta <strong>proveedor seleccionado</strong> de este sitio <strong>o</strong> cotización <strong>aceptada</strong> aquí):
+        envío OC <strong>manual de la nota</strong> si existe; si no, <strong>Mercado Público</strong>
+        (sin usar la última modificación). En el resto (ajena / desierta / cancelada sin aceptación local) solo la última modificación.
         La <strong>comisión 20%</strong> solo aplica a <strong>ganadas</strong>, con el mismo criterio que el reporte
-        <strong>Productos proveedor seleccionado</strong> de este sitio: seguimiento <strong>cerrada</strong> con proveedor
-        seleccionado / ganador propio, <strong>o</strong> cotización <strong>aceptada</strong> aquí
+        <strong>Productos proveedor seleccionado</strong> de este sitio: seguimiento <strong>cerrada</strong> con oferta
+        proveedor seleccionado de este sitio, <strong>o</strong> cotización <strong>aceptada</strong> aquí
         (aunque MP indique otro ganador o esté cancelada). <strong>No exige</strong> código de orden de compra.
         <strong>Venta</strong>, <strong>costo</strong>, <strong>utilidad</strong> y <strong>comisión</strong> solo en filas <strong>ganadas</strong>
-        (cerrada propia / aceptada; venta = precio × cantidad, igual al reporte de productos; utilidad = venta − costo; comisión = 20% de esa utilidad).
+        (debe cuadrar con productos por Fecha O/C; el pago ${{ number_format($pagoFijo, 0, ',', '.') }} es aparte).
         En el <strong>resumen por ejecutivo</strong>: esos montos solo de ganadas; el <strong>pago</strong> suma todas las cotizaciones
         en las que esta empresa <strong>participó</strong> en MP
         (${{ number_format($pagoFijo, 0, ',', '.') }} c/u, parámetro
@@ -105,7 +105,7 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
                     <i class="bi bi-file-earmark-spreadsheet"></i> Descargar detalle
                 </a>
                 <a href="{{ route('admin.compra-agil.resultados.comisiones.exportar-detalle-productos', request()->query()) }}" class="btn btn-outline-success btn-sm js-comisiones-export" data-no-loader
-                    title="Solo cotizaciones ganadas (cerrada propia / aceptada, igual que productos proveedor seleccionado)">
+                    title="Solo cotizaciones ganadas (cerrada con proveedor seleccionado del sitio / aceptada, igual que productos)">
                     <i class="bi bi-file-earmark-spreadsheet"></i> Descargar detalle con productos (solo ganadas)
                 </a>
                 <a href="{{ route('admin.compra-agil.resultados.comisiones.exportar-resumen', request()->query()) }}" class="btn btn-outline-success btn-sm js-comisiones-export" data-no-loader
