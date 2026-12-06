@@ -28,10 +28,12 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
         <strong>Productos proveedor seleccionado</strong> de este sitio: seguimiento <strong>cerrada</strong> con proveedor
         seleccionado / ganador propio, <strong>o</strong> cotización <strong>aceptada</strong> aquí
         (aunque MP indique otro ganador o esté cancelada). <strong>No exige</strong> código de orden de compra.
-        <strong>Venta</strong> = suma de precio × cantidad de las líneas (igual al reporte de productos);
-        <strong>utilidad</strong> = venta − costo; <strong>comisión</strong> = 20% de esa utilidad.
+        <strong>Venta</strong>, <strong>costo</strong>, <strong>utilidad</strong> y <strong>comisión</strong> solo en filas <strong>ganadas</strong>
+        (cerrada propia / aceptada; venta = precio × cantidad, igual al reporte de productos; utilidad = venta − costo; comisión = 20% de esa utilidad).
+        En el <strong>resumen por ejecutivo</strong>: esos montos solo de ganadas; el <strong>pago</strong> suma todas las cotizaciones
+        en las que esta empresa <strong>participó</strong> en MP (${{ number_format($pagoFijo, 0, ',', '.') }} c/u).
         La columna Venta {{ number_format($factorBase, 1, ',', '.') }} es solo referencial (costo × {{ number_format($factorBase, 1, ',', '.') }}).
-        El <strong>pago</strong> (${{ number_format($pagoFijo, 0, ',', '.') }}) solo aplica si <strong>esta empresa participó</strong> en MP.
+        El <strong>pago</strong> en el detalle solo aplica si <strong>esta empresa participó</strong> en MP.
         Si MP aún no muestra proveedores cotizando, se indica <em>Sin proveedores en MP</em> (pago $0 hasta confirmar).
         Si ya hay proveedores y no está esta empresa, <em>No participó</em> (pago $0).
     </p>
@@ -99,10 +101,11 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
                     <i class="bi bi-file-earmark-spreadsheet"></i> Descargar detalle
                 </a>
                 <a href="{{ route('admin.compra-agil.resultados.comisiones.exportar-detalle-productos', request()->query()) }}" class="btn btn-outline-success btn-sm js-comisiones-export" data-no-loader
-                    title="Solo cotizaciones ganadas (ganador propio con orden de compra)">
+                    title="Solo cotizaciones ganadas (cerrada propia / aceptada, igual que productos proveedor seleccionado)">
                     <i class="bi bi-file-earmark-spreadsheet"></i> Descargar detalle con productos (solo ganadas)
                 </a>
-                <a href="{{ route('admin.compra-agil.resultados.comisiones.exportar-resumen', request()->query()) }}" class="btn btn-outline-success btn-sm js-comisiones-export" data-no-loader>
+                <a href="{{ route('admin.compra-agil.resultados.comisiones.exportar-resumen', request()->query()) }}" class="btn btn-outline-success btn-sm js-comisiones-export" data-no-loader
+                    title="Venta/comisión: solo ganadas. Pago: todas las participaciones en MP">
                     <i class="bi bi-file-earmark-excel"></i> Descargar resumen por ejecutivo (Excel)
                 </a>
                 <span class="small text-primary fw-semibold d-none" id="comisiones-export-hint" aria-live="polite">

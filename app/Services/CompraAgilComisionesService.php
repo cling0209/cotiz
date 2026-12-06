@@ -98,6 +98,10 @@ class CompraAgilComisionesService
 
     /**
      * Resumen por ejecutivo y zona (Metropolitana / Región).
+     * - Costo / Venta / Venta 1.2 / Utilidad / Comisión: solo ganadas
+     *   (cerrada propia / aceptada, igual que productos proveedor seleccionado).
+     * - Pago: todas las cotizaciones del grupo en las que esta empresa participó en MP.
+     * - A pagar = comisión (ganadas) + pago (participaciones).
      * Si la nota no tiene región, la zona se deduce por factor (1,22 = RM).
      *
      * @param  array<string, mixed>  $filtros
@@ -115,21 +119,25 @@ class CompraAgilComisionesService
             })
             ->map(function (Collection $grupo) {
                 $primera = $grupo->first();
+                $ganadas = $grupo->filter(fn (object $fila) => (bool) $fila->es_ganada);
+                $comision = (int) $ganadas->sum('comision_20');
+                $pago = (int) $grupo->sum('pago');
 
                 return (object) [
                     'ejecutivo' => $primera->ejecutivo,
                     'ejecutivo_username' => $primera->ejecutivo_username,
                     'zona' => $primera->zona_resumen,
-                    'cantidad_cotizaciones' => $grupo->count(),
-                    'costo' => (int) $grupo->sum('costo'),
-                    'venta' => (int) $grupo->sum('venta'),
-                    'venta_12' => (int) $grupo->sum('venta_12'),
-                    'utilidad' => (int) $grupo->sum('utilidad'),
-                    'comision_20' => (int) $grupo->sum('comision_20'),
-                    'pago' => (int) $grupo->sum('pago'),
-                    'a_pagar' => (int) $grupo->sum('a_pagar'),
+                    'cantidad_cotizaciones' => $ganadas->count(),
+                    'costo' => (int) $ganadas->sum('costo'),
+                    'venta' => (int) $ganadas->sum('venta'),
+                    'venta_12' => (int) $ganadas->sum('venta_12'),
+                    'utilidad' => (int) $ganadas->sum('utilidad'),
+                    'comision_20' => $comision,
+                    'pago' => $pago,
+                    'a_pagar' => $comision + $pago,
                 ];
             })
+            ->filter(fn (object $fila) => $fila->cantidad_cotizaciones > 0 || $fila->pago > 0)
             ->sortBy(
                 fn(object $fila) => mb_strtolower((string) $fila->ejecutivo)
                     . '|' . ($fila->zona === self::ZONA_METROPOLITANA ? '0' : '1'),
@@ -858,10 +866,13 @@ class CompraAgilComisionesService
         $estadoParticipacion = $this->estadoParticipacionMp($seg);
         $participoMp = $estadoParticipacion === self::PARTICIPACION_SI;
         $factorBase = $this->factorComisionBase();
-        // Venta = mismo criterio que reporte «Productos proveedor seleccionado» (prod_valor × cantidad).
-        $venta = $this->ventaNota($nota?->detalle ?? collect());
+        // Montos de venta/costo solo en ganadas (mismo universo que productos proveedor seleccionado).
+        $costoBruto = $costo;
+        $ventaBruta = $this->ventaNota($nota?->detalle ?? collect());
+        $costo = $esGanada ? $costoBruto : 0;
+        $venta = $esGanada ? $ventaBruta : 0;
         // Venta 1.2: solo referencial (costo × factor_base); no alimenta comisión.
-        $venta12 = (int) round($costo * $factorBase);
+        $venta12 = $esGanada ? (int) round($costoBruto * $factorBase) : 0;
         $utilidad = $esGanada ? ($venta - $costo) : 0;
         $comision = $esGanada ? (int) round($utilidad * $this->porcentajeComision()) : 0;
         // Pago del parámetro solo si esta empresa cotizó en MP; si no o aún sin listado, $0.

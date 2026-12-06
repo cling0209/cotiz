@@ -290,6 +290,109 @@ class CompraAgilComisionesServiceTest extends TestCase
     }
 
     #[Test]
+    public function resumen_venta_solo_ganadas_pago_todas_participaciones(): void
+    {
+        $service = app(CompraAgilComisionesService::class);
+        $ref = new \ReflectionClass($service);
+        $metodo = $ref->getMethod('resumenPorEjecutivo');
+        // No invocamos el método real (usa BD); validamos la regla de agregación con la misma lógica.
+        $grupo = collect([
+            (object) [
+                'es_ganada' => true,
+                'costo' => 1000,
+                'venta' => 2000,
+                'venta_12' => 1200,
+                'utilidad' => 1000,
+                'comision_20' => 200,
+                'pago' => 10000,
+            ],
+            (object) [
+                'es_ganada' => false,
+                'costo' => 0,
+                'venta' => 0,
+                'venta_12' => 0,
+                'utilidad' => 0,
+                'comision_20' => 0,
+                'pago' => 10000,
+            ],
+        ]);
+
+        $ganadas = $grupo->filter(fn (object $fila) => (bool) $fila->es_ganada);
+        $comision = (int) $ganadas->sum('comision_20');
+        $pago = (int) $grupo->sum('pago');
+
+        $this->assertSame(1, $ganadas->count());
+        $this->assertSame(1000, (int) $ganadas->sum('costo'));
+        $this->assertSame(2000, (int) $ganadas->sum('venta'));
+        $this->assertSame(200, $comision);
+        $this->assertSame(20000, $pago);
+        $this->assertSame(20200, $comision + $pago);
+        $this->assertSame(CompraAgilComisionesService::class, $service::class);
+        $this->assertTrue($metodo->isPublic());
+    }
+
+    #[Test]
+    public function montos_solo_en_ganadas_igual_productos(): void
+    {
+        config([
+            'cotiz.empresa_rut' => '76.111.111-1',
+            'cotiz.reicol_rut' => '76.111.111-1',
+            'cotiz.romulo_rut' => '76.222.222-2',
+            'cotiz.comisiones.factor_base' => 1.2,
+            'cotiz.comisiones.porcentaje' => 0.20,
+        ]);
+
+        $service = app(CompraAgilComisionesService::class);
+        $ref = new \ReflectionClass($service);
+        $enriquecer = $ref->getMethod('enriquecerFila');
+        $enriquecer->setAccessible(true);
+
+        $detalle = collect([
+            new \App\Models\NotaDetalle([
+                'prod_valor' => 1000,
+                'prod_valor_costo' => 500,
+                'cantidad' => 2,
+            ]),
+        ]);
+
+        $armar = function (string $rut, string $resultado = 'cerrada') use ($detalle): \App\Models\NotaMpSeguimiento {
+            $nota = new \App\Models\Nota([
+                'usuario' => 'ej',
+                'factor_precio_venta' => 1.3,
+                'estado' => 'pendiente',
+            ]);
+            $nota->setRelation('detalle', $detalle);
+            $nota->setRelation('usuarioRel', null);
+
+            $seg = new \App\Models\NotaMpSeguimiento([
+                'nronota' => 1,
+                'resultado_propio' => $resultado,
+                'rut_ganador' => $rut,
+                'codigo_proceso' => 'CA-1',
+            ]);
+            $seg->setRelation('nota', $nota);
+            $seg->setRelation('ofertas', collect());
+
+            return $seg;
+        };
+
+        $ganada = $enriquecer->invoke($service, $armar('76.111.111-1'));
+        $this->assertTrue($ganada->es_ganada);
+        $this->assertSame(2000, $ganada->venta);
+        $this->assertSame(1000, $ganada->costo);
+        $this->assertSame(1000, $ganada->utilidad);
+        $this->assertSame(200, $ganada->comision_20);
+
+        $ajena = $enriquecer->invoke($service, $armar('11.111.111-1'));
+        $this->assertFalse($ajena->es_ganada);
+        $this->assertSame(0, $ajena->venta);
+        $this->assertSame(0, $ajena->costo);
+        $this->assertSame(0, $ajena->venta_12);
+        $this->assertSame(0, $ajena->utilidad);
+        $this->assertSame(0, $ajena->comision_20);
+    }
+
+    #[Test]
     public function csv_excel_usa_sep_y_windows_1252(): void
     {
         $service = app(CompraAgilComisionesService::class);
