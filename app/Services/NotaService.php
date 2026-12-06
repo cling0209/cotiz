@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\Nota;
 use App\Models\NotaDespacho;
+use App\Models\NotaMpOferta;
+use App\Models\NotaMpSeguimiento;
 use Illuminate\Support\Facades\DB;
 
 class NotaService
@@ -421,13 +423,75 @@ class NotaService
 
         $nota->update($payload);
 
+        $encargadoFinal = strtoupper(trim((string) ($payload['encargado'] ?? '')));
+        if ($encargadoFinal !== '' && $encargadoFinal !== $encargadoAnterior) {
+            $this->sincronizarCodigoProcesoSeguimiento((int) $nota->nronota, $encargadoFinal);
+        }
+
         $this->auditoria->registrarModificar(
             $nota,
             $usuarioModifica,
             'Modificación de cabecera',
         );
 
-        return $nota->fresh();
+        return $nota->fresh(['mpSeguimiento']);
+    }
+
+    /**
+     * Al corregir el encargado, el informe de Compra Ágil lee codigo_proceso del seguimiento.
+     * Si ya hay fila de seguimiento, alinea el código y limpia el snapshot del proceso anterior.
+     */
+    private function sincronizarCodigoProcesoSeguimiento(int $nronota, string $codigoNuevo): void
+    {
+        if ($nronota <= 0) {
+            return;
+        }
+
+        $seg = NotaMpSeguimiento::query()->find($nronota);
+        if ($seg === null) {
+            return;
+        }
+
+        $codigo = mb_substr(strtoupper(trim($codigoNuevo)), 0, 40);
+        if ($codigo === '') {
+            return;
+        }
+
+        if (strtoupper(trim((string) $seg->codigo_proceso)) === $codigo) {
+            return;
+        }
+
+        NotaMpOferta::query()->where('nronota', $nronota)->delete();
+
+        $seg->update([
+            'codigo_proceso' => $codigo,
+            'estado_mp_codigo' => null,
+            'estado_mp_glosa' => null,
+            'organismo' => null,
+            'fecha_publicacion' => null,
+            'fecha_cierre' => null,
+            'fecha_ultimo_cambio' => null,
+            'fecha_cancelacion' => null,
+            'convocatoria_estado' => null,
+            'convocatoria_descripcion' => null,
+            'fecha_cierre_primer_llamado' => null,
+            'fecha_cierre_segundo_llamado' => null,
+            'rut_ganador' => null,
+            'razon_social_ganador' => null,
+            'id_orden_compra' => null,
+            'ocompra_mp' => null,
+            'ocompra_mp_resuelta_en' => null,
+            'oc_fecha_envio' => null,
+            'oc_fecha_creacion' => null,
+            'oc_fecha_aceptacion' => null,
+            'oc_estado' => null,
+            'monto_total_ganador' => null,
+            'resultado_propio' => 'pendiente',
+            'finalizado' => false,
+            'ultimo_usuario' => null,
+            'ultimo_consultado_en' => null,
+            'ultima_corrida_id' => null,
+        ]);
     }
 
     /**

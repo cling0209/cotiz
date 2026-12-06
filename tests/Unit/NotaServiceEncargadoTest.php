@@ -3,6 +3,8 @@
 namespace Tests\Unit;
 
 use App\Models\Nota;
+use App\Models\NotaMpOferta;
+use App\Models\NotaMpSeguimiento;
 use App\Services\NotaService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -84,5 +86,61 @@ class NotaServiceEncargadoTest extends TestCase
 
         $this->assertSame('La cotización «2686-279-COT26» ya existe (nota #99).', $error);
         Http::assertSentCount(1);
+    }
+
+    public function test_modificar_encargado_sincroniza_codigo_proceso_del_seguimiento(): void
+    {
+        $nota = Nota::query()->create([
+            'nronota' => 16707,
+            'descripcion' => 'Test sync seguimiento',
+            'fecha' => now()->toDateString(),
+            'usuario' => 'u1',
+            'empresa' => 'Cliente',
+            'encargado' => '1392207-18-COT26',
+            'celular' => '',
+            'contacto' => '',
+            'contactocorreo' => '',
+            'nota_softland' => 16707,
+            'enviadoapi' => 0,
+            'factor_precio_venta' => 1.22,
+            'es_compra_agil' => true,
+        ]);
+
+        NotaMpSeguimiento::query()->create([
+            'nronota' => 16707,
+            'codigo_proceso' => '1392207-18-COT26',
+            'estado_mp_codigo' => 'proveedor_seleccionado',
+            'estado_mp_glosa' => 'Proveedor seleccionado',
+            'resultado_propio' => 'cerrada',
+            'finalizado' => true,
+            'rut_ganador' => '11111111-1',
+            'razon_social_ganador' => 'OTRO SPA',
+            'monto_total_ganador' => 1000,
+        ]);
+
+        NotaMpOferta::query()->create([
+            'nronota' => 16707,
+            'razon_social' => 'OTRO SPA',
+            'proveedor_seleccionado' => true,
+            'es_propio' => false,
+            'inadmisible' => false,
+        ]);
+
+        $service = app(NotaService::class);
+        $service->modificarCabecera($nota, [
+            'encargado' => '1392207-20-COT26',
+            'empresa' => 'Cliente',
+        ], 'u1');
+
+        $seg = NotaMpSeguimiento::query()->find(16707);
+        $this->assertNotNull($seg);
+        $this->assertSame('1392207-20-COT26', $seg->codigo_proceso);
+        $this->assertSame('pendiente', $seg->resultado_propio);
+        $this->assertFalse((bool) $seg->finalizado);
+        $this->assertNull($seg->rut_ganador);
+        $this->assertSame(0, NotaMpOferta::query()->where('nronota', 16707)->count());
+
+        $nota->refresh();
+        $this->assertSame('1392207-20-COT26', $nota->encargado);
     }
 }
