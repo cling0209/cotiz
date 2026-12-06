@@ -217,19 +217,15 @@
                             <td class="small cell-oc">@include('admin.compra-agil.partials.celda-orden-compra-mp', ['seg' => $nov->seguimiento])</td>
                             <td class="small text-muted cell-consultado">{{ $nov->seguimiento?->textoConsultado() ?? '—' }}</td>
                             <td class="text-nowrap cell-acciones">
-                                @if($nov->seguimiento?->puedeReconsultarMp() && $apiConfigurada)
-                                    <button type="button"
-                                        class="btn btn-outline-info btn-sm btn-consultar-mp-individual"
-                                        data-nronota="{{ $nov->nronota }}"
-                                        title="Consultar estado en Mercado Público">
-                                        <i class="bi bi-cloud-download"></i> Consultar MP
-                                    </button>
-                                @endif
+                                @include('admin.compra-agil.partials.btn-consultar-mp', [
+                                    'nronota' => $nov->nronota,
+                                    'forzar' => ! ($nov->seguimiento?->puedeReconsultarMp() ?? false),
+                                ])
                                 <button type="button" class="btn btn-outline-primary btn-sm btn-comparar-mp" data-nronota="{{ $nov->nronota }}" title="Comparar precios Prov. seleccionado vs {{ config('cotiz.sistema') }}"><i class="bi bi-arrow-left-right"></i> Comparar</button>
                                 <button type="button" class="btn btn-outline-secondary btn-sm btn-detalle-mp" data-nronota="{{ $nov->nronota }}">Detalle</button>
                             </td>
                         </tr>
-                        @if($nov->seguimiento?->puedeReconsultarMp() && $apiConfigurada)
+                        @if($apiConfigurada)
                         <tr class="consulta-mp-feedback d-none" data-nronota="{{ $nov->nronota }}">
                             <td colspan="14" class="py-2 bg-light">
                                 <div class="progress" style="height: 0.5rem;">

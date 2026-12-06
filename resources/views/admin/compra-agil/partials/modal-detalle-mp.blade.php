@@ -246,20 +246,67 @@
         return cmp;
     }
 
+    function debeForzarConsultaMp(r) {
+        return !(r.resultado_propio === 'pendiente'
+            || r.finalizado === false
+            || r.orden_compra_estado === ESTADO_OC.BUSCANDO);
+    }
+
+    function aplicarEstiloBotonConsultar(btn, forzar) {
+        btn.dataset.forzar = forzar ? '1' : '0';
+        btn.classList.remove('btn-outline-info', 'btn-outline-warning');
+        btn.classList.add(forzar ? 'btn-outline-warning' : 'btn-outline-info');
+        btn.title = forzar
+            ? 'Forzar consulta a Mercado Público (el seguimiento ya está cerrado)'
+            : 'Consultar estado en Mercado Público';
+        btn.innerHTML = forzar
+            ? '<i class="bi bi-cloud-download"></i> Forzar MP'
+            : '<i class="bi bi-cloud-download"></i> Consultar MP';
+        btn.disabled = false;
+        btn.dataset.consultando = '0';
+    }
+
+    function crearBotonConsultar(nronota, forzar) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-sm btn-consultar-mp-individual';
+        btn.dataset.nronota = String(nronota);
+        aplicarEstiloBotonConsultar(btn, !!forzar);
+        return btn;
+    }
+
+    function asegurarBotonConsultar(acciones, nronota, forzar) {
+        let btn = acciones.querySelector('.btn-consultar-mp-individual');
+        if (!btn) {
+            btn = crearBotonConsultar(nronota, forzar);
+            const first = acciones.firstChild;
+            if (first) {
+                acciones.insertBefore(btn, first);
+            } else {
+                acciones.appendChild(btn);
+            }
+        } else {
+            aplicarEstiloBotonConsultar(btn, forzar);
+        }
+        return btn;
+    }
+
+    function confirmarForzarConsultaMp(btn) {
+        if (btn.dataset.forzar !== '1') {
+            return Promise.resolve(true);
+        }
+        const msg = 'Esta nota ya no se consulta en el masivo. ¿Forzar consulta a Mercado Público?';
+        if (window.AdminDialog && typeof window.AdminDialog.confirm === 'function') {
+            return window.AdminDialog.confirm(msg, { title: 'Forzar consulta MP' });
+        }
+        return Promise.resolve(window.confirm(msg));
+    }
+
     function actualizarAccionesFila(row, nronota, r) {
         const acciones = row.querySelector('.cell-acciones');
         if (!acciones) return;
 
-        const btnConsultar = acciones.querySelector('.btn-consultar-mp-individual');
-        const reconsultarMp = r.resultado_propio === 'pendiente'
-            || r.finalizado === false
-            || r.orden_compra_estado === ESTADO_OC.BUSCANDO;
-        if (btnConsultar && !reconsultarMp) {
-            btnConsultar.remove();
-        } else if (btnConsultar) {
-            btnConsultar.disabled = false;
-            btnConsultar.dataset.consultando = '0';
-        }
+        asegurarBotonConsultar(acciones, nronota, debeForzarConsultaMp(r));
 
         const puedeComparar = r.razon_social_ganador
             || r.estado_nuevo === 'proveedor_seleccionado'
@@ -560,9 +607,7 @@
         const acciones = row.querySelector('.cell-acciones');
         if (!acciones) return;
 
-        acciones.querySelectorAll('.btn-consultar-mp-individual').forEach(function (el) {
-            el.remove();
-        });
+        asegurarBotonConsultar(acciones, nronota, debeForzarConsultaMp(r));
 
         if (puedeCompararNota(r) && !acciones.querySelector('.btn-comparar-mp')) {
             acciones.appendChild(crearBotonComparar(nronota));
@@ -675,6 +720,9 @@
             ev.stopPropagation();
             const nronota = btnConsultar.dataset.nronota;
             if (nronota) {
+                if (!(await confirmarForzarConsultaMp(btnConsultar))) {
+                    return;
+                }
                 await consultarMercadoPublico(btnConsultar, nronota);
             }
             return;

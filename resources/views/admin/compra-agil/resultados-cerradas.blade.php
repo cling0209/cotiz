@@ -154,17 +154,21 @@
                             </td>
                             <td class="small cell-oc">@include('admin.compra-agil.partials.celda-orden-compra-mp', ['seg' => $seg])</td>
                             <td class="small text-muted cell-consultado">{{ $seg->textoConsultado() }}</td>
-                            <td class="text-nowrap">
-                                @if($seg->puedeReconsultarMp() && $apiConfigurada)
-                                    <button type="button"
-                                        class="btn btn-outline-info btn-sm btn-consultar-mp-individual"
-                                        data-nronota="{{ $seg->nronota }}"
-                                        title="Consultar estado en Mercado Público">
-                                        <i class="bi bi-cloud-download"></i> Consultar MP
-                                    </button>
-                                @endif
+                            <td class="text-nowrap cell-acciones">
+                                @include('admin.compra-agil.partials.btn-consultar-mp', [
+                                    'nronota' => $seg->nronota,
+                                    'forzar' => ! $seg->puedeReconsultarMp(),
+                                ])
                                 <button type="button" class="btn btn-outline-primary btn-sm btn-comparar-mp" data-nronota="{{ $seg->nronota }}" title="Comparar precios Prov. seleccionado vs {{ config('cotiz.sistema') }}"><i class="bi bi-arrow-left-right"></i> Comparar</button>
                                 <button type="button" class="btn btn-outline-secondary btn-sm btn-detalle-mp" data-nronota="{{ $seg->nronota }}">Detalle</button>
+                            </td>
+                        </tr>
+                        <tr class="consulta-mp-feedback d-none" data-nronota="{{ $seg->nronota }}">
+                            <td colspan="16" class="py-2 bg-light">
+                                <div class="progress" style="height: 0.5rem;">
+                                    <div class="progress-bar consulta-mp-progress-bar" role="progressbar" style="width: 0%"></div>
+                                </div>
+                                <div class="consulta-mp-mensaje small mt-1 text-muted"></div>
                             </td>
                         </tr>
                     @empty
