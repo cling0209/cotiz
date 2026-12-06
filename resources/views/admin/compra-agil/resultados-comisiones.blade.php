@@ -31,9 +31,13 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
         <strong>Venta</strong>, <strong>costo</strong>, <strong>utilidad</strong> y <strong>comisión</strong> solo en filas <strong>ganadas</strong>
         (cerrada propia / aceptada; venta = precio × cantidad, igual al reporte de productos; utilidad = venta − costo; comisión = 20% de esa utilidad).
         En el <strong>resumen por ejecutivo</strong>: esos montos solo de ganadas; el <strong>pago</strong> suma todas las cotizaciones
-        en las que esta empresa <strong>participó</strong> en MP (${{ number_format($pagoFijo, 0, ',', '.') }} c/u).
+        en las que esta empresa <strong>participó</strong> en MP
+        (${{ number_format($pagoFijo, 0, ',', '.') }} c/u, parámetro
+        <a href="{{ route('admin.parametros.index') }}" class="link-secondary">Valor por cotización realizada</a>).
         La columna Venta {{ number_format($factorBase, 1, ',', '.') }} es solo referencial (costo × {{ number_format($factorBase, 1, ',', '.') }}).
-        El <strong>pago</strong> en el detalle solo aplica si <strong>esta empresa participó</strong> en MP.
+        El <strong>pago</strong> en el detalle es el valor del parámetro
+        <a href="{{ route('admin.parametros.index') }}" class="link-secondary">Valor por cotización realizada</a>
+        (${{ number_format($pagoFijo, 0, ',', '.') }}) solo si <strong>esta empresa participó</strong> en MP.
         Si MP aún no muestra proveedores cotizando, se indica <em>Sin proveedores en MP</em> (pago $0 hasta confirmar).
         Si ya hay proveedores y no está esta empresa, <em>No participó</em> (pago $0).
     </p>
