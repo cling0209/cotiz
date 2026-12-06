@@ -489,25 +489,38 @@ class CompraAgilComisionesService
     }
 
     /**
-     * Fecha mostrada/filtrada en Comisiones:
-     * - cerrada propia: fecha_envio_oc manual en nota, si no oc_fecha_envio MP, si no último cambio
-     * - cerrada ajena / desierta / cancelada: fecha_ultimo_cambio
+     * Fecha mostrada/filtrada en Comisiones (mismo origen que «Fecha O/C» del reporte
+     * Productos proveedor seleccionado):
+     * - proveedor propio (RUT ganador de esta instancia o nota aceptada aquí):
+     *   COALESCE(notas.fecha_envio_oc, oc_fecha_envio MP); si faltan ambas, fecha_ultimo_cambio
+     * - resto (ajena / desierta / cancelada sin aceptación local): fecha_ultimo_cambio
      *
      * @return array{0: string, 1: list<string>}
      */
     private function sqlExpresionFechaEnvioVisible(string $alias = 'nota_mp_seguimientos'): array
     {
         $ruts = $this->rutsGanadorasNormalizados();
-        if ($ruts === []) {
-            return ["{$alias}.fecha_ultimo_cambio", []];
+        $rutNormSql = "regexp_replace(upper(coalesce({$alias}.rut_ganador, '')), '[^0-9K]', '', 'g')";
+        $exprAceptada = "EXISTS (
+            SELECT 1 FROM notas n
+            WHERE n.nronota = {$alias}.nronota
+              AND lower(trim(coalesce(n.estado, ''))) = 'aceptada'
+        )";
+
+        $whenParts = [$exprAceptada];
+        $bindings = [];
+        if ($ruts !== []) {
+            $placeholders = implode(',', array_fill(0, count($ruts), '?'));
+            array_unshift(
+                $whenParts,
+                "({$alias}.resultado_propio = 'cerrada' AND {$rutNormSql} IN ({$placeholders}))",
+            );
+            $bindings = $ruts;
         }
 
-        $placeholders = implode(',', array_fill(0, count($ruts), '?'));
-        $rutNormSql = "regexp_replace(upper(coalesce({$alias}.rut_ganador, '')), '[^0-9K]', '', 'g')";
-
+        $whenSql = implode("\n             OR ", $whenParts);
         $sql = "CASE
-            WHEN {$alias}.resultado_propio = 'cerrada'
-             AND {$rutNormSql} IN ({$placeholders})
+            WHEN {$whenSql}
             THEN COALESCE(
                 (SELECT n.fecha_envio_oc FROM notas n WHERE n.nronota = {$alias}.nronota),
                 {$alias}.oc_fecha_envio,
@@ -516,18 +529,28 @@ class CompraAgilComisionesService
             ELSE {$alias}.fecha_ultimo_cambio
         END";
 
-        return [$sql, $ruts];
+        return [$sql, $bindings];
     }
 
     /**
      * Fecha a mostrar en columna «Fecha envío OC o última modificación».
+     * Misma regla que el filtro Fecha O/C del reporte de productos: manual nota → MP.
      */
     private function fechaEnvioOcParaFila(?Nota $nota, NotaMpSeguimiento $seg): mixed
     {
-        if ($this->esCerradaPropia($seg)) {
-            $efectiva = $nota?->fechaEnvioOcEfectiva();
-            if ($efectiva !== null) {
-                return $efectiva;
+        if ($nota !== null && ! $seg->relationLoaded('nota')) {
+            $seg->setRelation('nota', $nota);
+        }
+
+        if ($this->usaFechaOcComoReporteProductos($seg)) {
+            if ($nota instanceof Nota) {
+                if (! $nota->relationLoaded('mpSeguimiento')) {
+                    $nota->setRelation('mpSeguimiento', $seg);
+                }
+                $efectiva = $nota->fechaEnvioOcEfectiva();
+                if ($efectiva !== null) {
+                    return $efectiva;
+                }
             }
 
             return $seg->oc_fecha_envio ?? $seg->fecha_ultimo_cambio;
@@ -545,7 +568,7 @@ class CompraAgilComisionesService
 
         $seg = $fila->seguimiento;
         $nota = $seg->nota ?? null;
-        if ($nota instanceof Nota && $this->esCerradaPropia($seg)) {
+        if ($nota instanceof Nota && $this->usaFechaOcComoReporteProductos($seg)) {
             if ($nota->fecha_envio_oc !== null) {
                 return $nota->fecha_envio_oc->format('d/m/Y');
             }
@@ -557,15 +580,18 @@ class CompraAgilComisionesService
         return $fecha->format('d/m/Y H:i');
     }
 
+    /**
+     * Usa Fecha O/C del reporte productos cuando esta instancia es el proveedor
+     * (cerrada propia por RUT o aceptada localmente).
+     */
+    private function usaFechaOcComoReporteProductos(NotaMpSeguimiento $seg): bool
+    {
+        return $this->esProveedorPropioParaComision($seg);
+    }
+
     private function fechaEnvioOUltimaModificacion(NotaMpSeguimiento $seg, ?Nota $nota = null): mixed
     {
         return $this->fechaEnvioOcParaFila($nota, $seg);
-    }
-
-    private function esCerradaPropia(NotaMpSeguimiento $seg): bool
-    {
-        return (string) ($seg->resultado_propio ?? '') === 'cerrada'
-            && $this->esGanadaPropia($seg->rut_ganador);
     }
 
     /**
@@ -597,16 +623,34 @@ class CompraAgilComisionesService
     }
 
     /**
-     * Ganada para comisión: RUT de la empresa propia y con código OC alfanumérico
+     * Ganada para comisión: proveedor de esta instancia y con código OC alfanumérico
      * (el de la nota si existe; si no, el resuelto en MP). No basta id_orden_compra de MP.
+     *
+     * Proveedor de esta instancia = RUT ganador propio en MP, o nota aceptada en este sitio
+     * (mismo criterio que el reporte «Productos proveedor seleccionado»: la aceptación local
+     * cuenta aunque MP indique otro ganador, esté cancelada o sin proveedor seleccionado).
      */
     private function esGanadaParaComision(NotaMpSeguimiento $seg): bool
     {
-        if (! $this->esGanadaPropia($seg->rut_ganador)) {
+        if (! $this->esProveedorPropioParaComision($seg)) {
             return false;
         }
 
         return $seg->ocompraEfectiva() !== '';
+    }
+
+    /**
+     * Esta instancia es el proveedor adjudicado: ganador MP propio o cotización aceptada aquí.
+     */
+    private function esProveedorPropioParaComision(NotaMpSeguimiento $seg): bool
+    {
+        if ($this->esGanadaPropia($seg->rut_ganador)) {
+            return true;
+        }
+
+        $nota = $seg->relationLoaded('nota') ? $seg->nota : $seg->nota()->first();
+
+        return $nota instanceof Nota && $nota->estaAceptada();
     }
 
     /**

@@ -20,10 +20,13 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
 
     <p class="text-muted small mb-3">
         Solo cotizaciones con seguimiento <strong>cerrada</strong>, <strong>desierta</strong> o <strong>cancelada</strong>.
-        La columna de fecha en <strong>cerradas propias</strong> (ganador Reicol/Rómulo) usa la fecha de envío OC
-        <strong>manual de la nota</strong> si existe; si no, la de <strong>Mercado Público</strong>; si no hay ninguna, la
-        <strong>última modificación</strong> del seguimiento. En cerradas ajenas, desiertas o canceladas se usa solo la última modificación.
-        La <strong>comisión 20%</strong> solo aplica a <strong>ganadas</strong>: ganador Reicol/Rómulo <strong>y</strong> con código de orden de compra
+        La columna de fecha usa el mismo criterio que <strong>Fecha O/C</strong> del reporte de productos
+        cuando es proveedor de esta instancia (ganador Reicol/Rómulo en MP <strong>o</strong> cotización <strong>aceptada</strong> aquí):
+        envío OC <strong>manual de la nota</strong> si existe; si no, <strong>Mercado Público</strong>; si no hay ninguna, la
+        <strong>última modificación</strong>. En el resto (ajena / desierta / cancelada sin aceptación local) solo la última modificación.
+        La <strong>comisión 20%</strong> solo aplica a <strong>ganadas</strong>: ganador Reicol/Rómulo en MP
+        <strong>o</strong> cotización <strong>aceptada</strong> en este sitio (aunque MP indique otro ganador o esté cancelada),
+        <strong>y</strong> con código de orden de compra
         (cuenta el de la nota; si la nota no tiene, el resuelto en MP; si en MP hay OC pero aún no está el número, no aplica comisión).
         El <strong>pago</strong> (${{ number_format($pagoFijo, 0, ',', '.') }}) solo aplica si <strong>esta empresa participó</strong> en MP.
         Si MP aún no muestra proveedores cotizando, se indica <em>Sin proveedores en MP</em> (pago $0 hasta confirmar).

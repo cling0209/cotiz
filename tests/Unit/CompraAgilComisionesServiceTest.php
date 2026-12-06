@@ -55,9 +55,17 @@ class CompraAgilComisionesServiceTest extends TestCase
         $esGanada = $ref->getMethod('esGanadaParaComision');
         $esGanada->setAccessible(true);
 
-        $seg = function (string $rut, string $ocompraNota, ?string $ocompraMp = null): \App\Models\NotaMpSeguimiento {
+        $seg = function (
+            string $rut,
+            string $ocompraNota,
+            ?string $ocompraMp = null,
+            string $estado = 'pendiente',
+        ): \App\Models\NotaMpSeguimiento {
             $s = new \App\Models\NotaMpSeguimiento(['rut_ganador' => $rut, 'ocompra_mp' => $ocompraMp]);
-            $s->setRelation('nota', new \App\Models\Nota(['ocompra' => $ocompraNota]));
+            $s->setRelation('nota', new \App\Models\Nota([
+                'ocompra' => $ocompraNota,
+                'estado' => $estado,
+            ]));
 
             return $s;
         };
@@ -69,6 +77,11 @@ class CompraAgilComisionesServiceTest extends TestCase
         // La otra empresa del grupo no cuenta para la comisión de esta instancia.
         $this->assertFalse($esGanada->invoke($service, $seg('76.222.222-2', '4500123456')));
         $this->assertFalse($esGanada->invoke($service, $seg('11.111.111-1', '4500123456')));
+        // Aceptada en este sitio cuenta como propia aunque MP indique otro ganador.
+        $this->assertTrue($esGanada->invoke($service, $seg('11.111.111-1', '4500123456', null, 'aceptada')));
+        $this->assertTrue($esGanada->invoke($service, $seg('76.222.222-2', '', '911-171-AG26', 'aceptada')));
+        // Aceptada sin código OC efectivo no aplica comisión.
+        $this->assertFalse($esGanada->invoke($service, $seg('11.111.111-1', '', null, 'aceptada')));
     }
 
     #[Test]
@@ -144,6 +157,7 @@ class CompraAgilComisionesServiceTest extends TestCase
             'oc_fecha_envio' => $envio,
             'fecha_ultimo_cambio' => $cambio,
         ]);
+        $ajena->setRelation('nota', new \App\Models\Nota(['estado' => 'pendiente']));
         $this->assertTrue($cambio->equalTo($fecha->invoke($service, $ajena)));
 
         $desierta = new \App\Models\NotaMpSeguimiento([
@@ -152,7 +166,18 @@ class CompraAgilComisionesServiceTest extends TestCase
             'oc_fecha_envio' => $envio,
             'fecha_ultimo_cambio' => $cambio,
         ]);
+        $desierta->setRelation('nota', new \App\Models\Nota(['estado' => 'pendiente']));
         $this->assertTrue($cambio->equalTo($fecha->invoke($service, $desierta)));
+
+        // Aceptada local (aunque MP esté cancelada / con otro ganador): misma Fecha O/C del reporte productos.
+        $aceptada = new \App\Models\NotaMpSeguimiento([
+            'resultado_propio' => 'cancelada',
+            'rut_ganador' => '11.111.111-1',
+            'oc_fecha_envio' => $envio,
+            'fecha_ultimo_cambio' => $cambio,
+        ]);
+        $aceptada->setRelation('nota', new \App\Models\Nota(['estado' => 'aceptada']));
+        $this->assertTrue($envio->equalTo($fecha->invoke($service, $aceptada)));
     }
 
     #[Test]
