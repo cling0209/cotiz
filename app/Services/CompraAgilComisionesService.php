@@ -684,27 +684,12 @@ class CompraAgilComisionesService
             $ofertas = collect();
         }
 
-        $sitio = $this->etiquetaSitioActual();
-        $rutPropio = $this->rutNormalizado((string) config('cotiz.empresa_rut', ''));
-
         foreach ($ofertas as $oferta) {
             if (! $this->esOfertaProveedorSeleccionado($oferta)) {
                 continue;
             }
 
-            if (filter_var($oferta->es_propio, FILTER_VALIDATE_BOOLEAN)) {
-                return true;
-            }
-
-            if ($rutPropio !== ''
-                && $this->rutNormalizado((string) ($oferta->rut_proveedor ?? '')) === $rutPropio) {
-                return true;
-            }
-
-            if ($sitio !== null && $this->razonSocialCoincideConSitio(
-                (string) ($oferta->razon_social ?? ''),
-                $sitio,
-            )) {
+            if ($this->ofertaEsDeEstaInstancia($oferta)) {
                 return true;
             }
         }
@@ -717,6 +702,30 @@ class CompraAgilComisionesService
         $flag = $oferta->proveedor_seleccionado ?? false;
 
         return filter_var($flag, FILTER_VALIDATE_BOOLEAN) || (int) $flag === 1;
+    }
+
+    /**
+     * La oferta pertenece a esta instancia (es_propio, RUT empresa o razón social del sitio).
+     * Misma regla para «ganada» (oferta seleccionada) y «participó MP» (cualquier oferta).
+     */
+    private function ofertaEsDeEstaInstancia(object $oferta): bool
+    {
+        if (filter_var($oferta->es_propio ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            return true;
+        }
+
+        $rutPropio = $this->rutNormalizado((string) config('cotiz.empresa_rut', ''));
+        if ($rutPropio !== ''
+            && $this->rutNormalizado((string) ($oferta->rut_proveedor ?? '')) === $rutPropio) {
+            return true;
+        }
+
+        $sitio = $this->etiquetaSitioActual();
+
+        return $sitio !== null && $this->razonSocialCoincideConSitio(
+            (string) ($oferta->razon_social ?? ''),
+            $sitio,
+        );
     }
 
     /** @return 'reicol'|'romulo'|null */
@@ -756,7 +765,7 @@ class CompraAgilComisionesService
 
     /**
      * Participación de la empresa de esta instancia en MP.
-     * - si: figura en proveedores cotizando
+     * - si: figura en proveedores cotizando (es_propio, RUT o razón social del sitio)
      * - no: hay proveedores en MP y esta empresa no está
      * - sin_proveedores: MP aún no muestra participantes
      *
@@ -773,18 +782,7 @@ class CompraAgilComisionesService
         }
 
         foreach ($ofertas as $oferta) {
-            if ($oferta->es_propio) {
-                return self::PARTICIPACION_SI;
-            }
-        }
-
-        $rutPropio = $this->rutNormalizado((string) config('cotiz.empresa_rut', ''));
-        if ($rutPropio === '') {
-            return self::PARTICIPACION_NO;
-        }
-
-        foreach ($ofertas as $oferta) {
-            if ($this->rutNormalizado((string) ($oferta->rut_proveedor ?? '')) === $rutPropio) {
+            if ($this->ofertaEsDeEstaInstancia($oferta)) {
                 return self::PARTICIPACION_SI;
             }
         }
