@@ -535,7 +535,8 @@ class CompraAgilComisionesService
         $rutPropio = $this->rutNormalizado((string) config('cotiz.empresa_rut', ''));
         $sitio = $this->etiquetaSitioActual();
         $bindings = [];
-        $conds = ['(o.es_propio IS TRUE OR o.es_propio = 1)'];
+        // Solo IS TRUE: en Postgres `boolean = integer` lanza error (HTTP 500).
+        $conds = ['o.es_propio IS TRUE'];
 
         if ($rutPropio !== '') {
             $conds[] = "regexp_replace(upper(coalesce(o.rut_proveedor, '')), '[^0-9K]', '', 'g') = ?";
@@ -552,7 +553,7 @@ class CompraAgilComisionesService
         $sql = "EXISTS (
             SELECT 1 FROM nota_mp_ofertas o
             WHERE o.nronota = {$aliasSeg}.nronota
-              AND (o.proveedor_seleccionado IS TRUE OR o.proveedor_seleccionado = 1)
+              AND o.proveedor_seleccionado IS TRUE
               AND ({$orSql})
         )";
 
