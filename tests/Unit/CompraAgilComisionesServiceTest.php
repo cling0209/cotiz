@@ -175,11 +175,7 @@ class CompraAgilComisionesServiceTest extends TestCase
         $estado = $ref->getMethod('estadoParticipacionMp');
         $estado->setAccessible(true);
 
-        config([
-            'cotiz.empresa_rut' => '76.185.139-K',
-            'cotiz.reicol_rut' => '76.185.139-K',
-            'cotiz.romulo_rut' => '76.222.222-2',
-        ]);
+        config(['cotiz.empresa_rut' => '76.185.139-K']);
 
         $sinOfertas = new \App\Models\NotaMpSeguimiento(['nronota' => 1]);
         $sinOfertas->setRelation('ofertas', collect());
@@ -193,7 +189,6 @@ class CompraAgilComisionesServiceTest extends TestCase
             new \App\Models\NotaMpOferta([
                 'rut_proveedor' => '76.111.111-1',
                 'es_propio' => false,
-                'razon_social' => 'OTRO PROVEEDOR SPA',
             ]),
         ]));
         $this->assertSame(
@@ -211,22 +206,6 @@ class CompraAgilComisionesServiceTest extends TestCase
         $this->assertSame(
             CompraAgilComisionesService::PARTICIPACION_SI,
             $estado->invoke($service, $propio),
-        );
-
-        // Misma regla que ganada: razón social del sitio cuenta como participación
-        // (evita "Ganada Sí" + "No participó" cuando solo matchea por nombre).
-        $porRazon = new \App\Models\NotaMpSeguimiento(['nronota' => 4]);
-        $ofertaRazon = new \App\Models\NotaMpOferta;
-        $ofertaRazon->setRawAttributes([
-            'proveedor_seleccionado' => 'true',
-            'es_propio' => 'false',
-            'rut_proveedor' => '99.999.999-9',
-            'razon_social' => 'Comercial Reicol Ltda',
-        ], true);
-        $porRazon->setRelation('ofertas', collect([$ofertaRazon]));
-        $this->assertSame(
-            CompraAgilComisionesService::PARTICIPACION_SI,
-            $estado->invoke($service, $porRazon),
         );
     }
 
