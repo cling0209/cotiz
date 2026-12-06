@@ -149,8 +149,8 @@ class CompraAgilComisionesService
             set_time_limit(0);
 
             $out = fopen('php://output', 'w');
-            fprintf($out, "\xEF\xBB\xBF");
-            fputcsv($out, [
+            $this->escribirPrefijoExcelCsv($out);
+            $this->escribirFilaCsvExcel($out, [
                 'Nota',
                 'Fecha de creación',
                 'Código CA',
@@ -172,9 +172,9 @@ class CompraAgilComisionesService
                 '20% Comisión',
                 'Pago',
                 'A pagar',
-            ], ';');
+            ]);
             foreach ($this->cursorDetalle($filtros) as $fila) {
-                fputcsv($out, [
+                $this->escribirFilaCsvExcel($out, [
                     $fila->nronota,
                     $fila->fecha_creacion?->format('d/m/Y') ?? '',
                     $fila->codigo_proceso,
@@ -196,11 +196,11 @@ class CompraAgilComisionesService
                     $fila->comision_20,
                     $fila->pago,
                     $fila->a_pagar,
-                ], ';');
+                ]);
             }
             fclose($out);
         }, $filename, [
-            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Type' => 'text/csv; charset=Windows-1252',
         ]);
     }
 
@@ -217,8 +217,8 @@ class CompraAgilComisionesService
             set_time_limit(0);
 
             $out = fopen('php://output', 'w');
-            fprintf($out, "\xEF\xBB\xBF");
-            fputcsv($out, [
+            $this->escribirPrefijoExcelCsv($out);
+            $this->escribirFilaCsvExcel($out, [
                 'Nota',
                 'Fecha de creación',
                 'Código CA',
@@ -241,7 +241,7 @@ class CompraAgilComisionesService
                 'Precio unitario',
                 'Cantidad',
                 'Total',
-            ], ';');
+            ]);
 
             $ganadas = $this->cursorDetalle($filtros, 500, ['nota.detalle.producto'])->filter(fn(object $fila) => $fila->es_ganada);
 
@@ -263,19 +263,19 @@ class CompraAgilComisionesService
                 $lineas = ($fila->seguimiento->nota?->detalle ?? collect())->sortBy('orden');
 
                 if ($lineas->isEmpty()) {
-                    fputcsv($out, array_merge($cabecera, array_fill(0, 11, '')), ';');
+                    $this->escribirFilaCsvExcel($out, array_merge($cabecera, array_fill(0, 11, '')));
 
                     continue;
                 }
 
                 foreach ($lineas as $linea) {
-                    fputcsv($out, array_merge($cabecera, $this->columnasLineaProducto($linea)), ';');
+                    $this->escribirFilaCsvExcel($out, array_merge($cabecera, $this->columnasLineaProducto($linea)));
                 }
             }
 
             fclose($out);
         }, $filename, [
-            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Type' => 'text/csv; charset=Windows-1252',
         ]);
     }
 
@@ -850,5 +850,37 @@ class CompraAgilComisionesService
         return abs(round($factor, 2) - $factorRm) < 0.001
             ? self::ZONA_METROPOLITANA
             : self::ZONA_REGION;
+    }
+
+    /**
+     * Pista de separador para que Excel (doble clic) use ";".
+     * El cuerpo va en Windows-1252: con sep=; Excel suele ignorar BOM UTF-8 y leer como ANSI.
+     *
+     * @param  resource  $out
+     */
+    private function escribirPrefijoExcelCsv($out): void
+    {
+        fwrite($out, "sep=;\r\n");
+    }
+
+    /**
+     * @param  resource  $out
+     * @param  list<mixed>  $campos
+     */
+    private function escribirFilaCsvExcel($out, array $campos): void
+    {
+        fputcsv($out, array_map(fn ($valor) => $this->aWindows1252($valor), $campos), ';');
+    }
+
+    private function aWindows1252(mixed $valor): string
+    {
+        $texto = (string) $valor;
+        if ($texto === '') {
+            return '';
+        }
+
+        $ansi = @mb_convert_encoding($texto, 'Windows-1252', 'UTF-8');
+
+        return $ansi !== false ? $ansi : $texto;
     }
 }

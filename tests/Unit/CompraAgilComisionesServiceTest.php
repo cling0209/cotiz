@@ -224,6 +224,33 @@ class CompraAgilComisionesServiceTest extends TestCase
     }
 
     #[Test]
+    public function csv_excel_usa_sep_y_windows_1252(): void
+    {
+        $service = app(CompraAgilComisionesService::class);
+        $ref = new \ReflectionClass($service);
+        $prefijo = $ref->getMethod('escribirPrefijoExcelCsv');
+        $prefijo->setAccessible(true);
+        $fila = $ref->getMethod('escribirFilaCsvExcel');
+        $fila->setAccessible(true);
+
+        $out = fopen('php://temp', 'r+');
+        $this->assertNotFalse($out);
+        $prefijo->invoke($service, $out);
+        $fila->invoke($service, $out, ['Región', 'Sí']);
+        rewind($out);
+        $body = stream_get_contents($out);
+        fclose($out);
+
+        $this->assertIsString($body);
+        $this->assertStringStartsWith("sep=;\r\n", $body);
+        $ansiRegion = mb_convert_encoding('Región', 'Windows-1252', 'UTF-8');
+        $ansiSi = mb_convert_encoding('Sí', 'Windows-1252', 'UTF-8');
+        $this->assertStringContainsString($ansiRegion, $body);
+        $this->assertStringContainsString($ansiSi, $body);
+        $this->assertStringNotContainsString("\xEF\xBB\xBF", $body);
+    }
+
+    #[Test]
     public function zona_resumen_usa_region_o_factor_si_falta(): void
     {
         $service = app(CompraAgilComisionesService::class);
