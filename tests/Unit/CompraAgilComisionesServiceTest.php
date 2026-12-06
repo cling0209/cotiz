@@ -19,29 +19,56 @@ class CompraAgilComisionesServiceTest extends TestCase
     }
 
     #[Test]
-    public function calculo_ejemplo_planilla_region(): void
+    public function calculo_comision_usa_venta_real_menos_costo(): void
     {
         $costo = 1_000_000;
-        $factor = 1.30;
+        // Venta = Σ prod_valor × cantidad (igual reporte productos), no costo × factor.
+        $venta = 1_300_000;
         $factorBase = 1.2;
         $pct = 0.20;
         $pago = 10000;
 
-        $venta = (int) round($costo * $factor);
         $venta12 = (int) round($costo * $factorBase);
-        $utilidad = $venta12 - $costo;
+        $utilidad = $venta - $costo;
         $comision = (int) round($utilidad * $pct);
         $aPagar = $comision + $pago;
 
         $this->assertSame(1_300_000, $venta);
         $this->assertSame(1_200_000, $venta12);
-        $this->assertSame(200_000, $utilidad);
-        $this->assertSame(40_000, $comision);
-        $this->assertSame(50_000, $aPagar);
+        $this->assertSame(300_000, $utilidad);
+        $this->assertSame(60_000, $comision);
+        $this->assertSame(70_000, $aPagar);
     }
 
     #[Test]
-    public function ganada_requiere_rut_propio_y_orden_compra(): void
+    public function venta_nota_suma_prod_valor_por_cantidad(): void
+    {
+        $service = app(CompraAgilComisionesService::class);
+        $ref = new \ReflectionClass($service);
+        $ventaNota = $ref->getMethod('ventaNota');
+        $ventaNota->setAccessible(true);
+        $costoNota = $ref->getMethod('costoNota');
+        $costoNota->setAccessible(true);
+
+        $lineas = collect([
+            new \App\Models\NotaDetalle([
+                'prod_valor' => 1000,
+                'prod_valor_costo' => 800,
+                'cantidad' => 2,
+            ]),
+            new \App\Models\NotaDetalle([
+                'prod_valor' => 500,
+                'prod_valor_costo' => 400,
+                'cantidad' => 3,
+            ]),
+        ]);
+
+        $this->assertSame(3500, $ventaNota->invoke($service, $lineas));
+        $this->assertSame(2800, $costoNota->invoke($service, $lineas));
+    }
+
+    #[Test]
+    public function ganada_igual_productos_proveedor_sin_exigir_oc(): void
     {
         config([
             'cotiz.empresa_rut' => '76.111.111-1',
@@ -57,31 +84,70 @@ class CompraAgilComisionesServiceTest extends TestCase
 
         $seg = function (
             string $rut,
-            string $ocompraNota,
-            ?string $ocompraMp = null,
+            string $resultado = 'cerrada',
             string $estado = 'pendiente',
+            ?array $ofertaSeleccionada = null,
         ): \App\Models\NotaMpSeguimiento {
-            $s = new \App\Models\NotaMpSeguimiento(['rut_ganador' => $rut, 'ocompra_mp' => $ocompraMp]);
+            $s = new \App\Models\NotaMpSeguimiento([
+                'rut_ganador' => $rut,
+                'resultado_propio' => $resultado,
+            ]);
             $s->setRelation('nota', new \App\Models\Nota([
-                'ocompra' => $ocompraNota,
+                'ocompra' => '',
                 'estado' => $estado,
             ]));
+            if ($ofertaSeleccionada === null) {
+                $s->setRelation('ofertas', collect());
+            } else {
+                // setRawAttributes evita PgBoolean→Expression que en unit tests deja el flag en null.
+                $oferta = new \App\Models\NotaMpOferta;
+                $oferta->setRawAttributes([
+                    'proveedor_seleccionado' => ! empty($ofertaSeleccionada['proveedor_seleccionado']) ? 'true' : 'false',
+                    'es_propio' => ! empty($ofertaSeleccionada['es_propio']) ? 'true' : 'false',
+                    'rut_proveedor' => (string) ($ofertaSeleccionada['rut_proveedor'] ?? ''),
+                    'razon_social' => (string) ($ofertaSeleccionada['razon_social'] ?? ''),
+                ], true);
+                $s->setRelation('ofertas', collect([$oferta]));
+            }
 
             return $s;
         };
 
-        $this->assertTrue($esGanada->invoke($service, $seg('76.111.111-1', '4500123456')));
-        $this->assertFalse($esGanada->invoke($service, $seg('76.111.111-1', '')));
-        // Sin código en la nota, cuenta el resuelto en MP.
-        $this->assertTrue($esGanada->invoke($service, $seg('76.111.111-1', '', '911-171-AG26')));
-        // La otra empresa del grupo no cuenta para la comisión de esta instancia.
-        $this->assertFalse($esGanada->invoke($service, $seg('76.222.222-2', '4500123456')));
-        $this->assertFalse($esGanada->invoke($service, $seg('11.111.111-1', '4500123456')));
-        // Aceptada en este sitio cuenta como propia aunque MP indique otro ganador.
-        $this->assertTrue($esGanada->invoke($service, $seg('11.111.111-1', '4500123456', null, 'aceptada')));
-        $this->assertTrue($esGanada->invoke($service, $seg('76.222.222-2', '', '911-171-AG26', 'aceptada')));
-        // Aceptada sin código OC efectivo no aplica comisión.
-        $this->assertFalse($esGanada->invoke($service, $seg('11.111.111-1', '', null, 'aceptada')));
+        // Cerrada + RUT propio: ganada aunque no haya OC (igual que productos).
+        $this->assertTrue($esGanada->invoke($service, $seg('76.111.111-1')));
+        $this->assertTrue($esGanada->invoke($service, $seg('76.111.111-1', 'cerrada', 'pendiente', null)));
+
+        // Otra empresa del grupo / ajeno: no.
+        $this->assertFalse($esGanada->invoke($service, $seg('76.222.222-2')));
+        $this->assertFalse($esGanada->invoke($service, $seg('11.111.111-1')));
+
+        // Desierta / cancelada sin aceptación: no.
+        $this->assertFalse($esGanada->invoke($service, $seg('76.111.111-1', 'desierta')));
+        $this->assertFalse($esGanada->invoke($service, $seg('11.111.111-1', 'cancelada')));
+
+        // Aceptada en este sitio: sí, aunque MP indique otro ganador y no haya OC.
+        $this->assertTrue($esGanada->invoke($service, $seg('11.111.111-1', 'cancelada', 'aceptada')));
+        $this->assertTrue($esGanada->invoke($service, $seg('76.222.222-2', 'cerrada', 'aceptada')));
+
+        // Cerrada + proveedor seleccionado del sitio por razón social / es_propio.
+        $this->assertTrue($esGanada->invoke($service, $seg('11.111.111-1', 'cerrada', 'pendiente', [
+            'proveedor_seleccionado' => true,
+            'es_propio' => true,
+            'rut_proveedor' => '76.111.111-1',
+            'razon_social' => 'REICOL SPA',
+        ])));
+        $this->assertTrue($esGanada->invoke($service, $seg('', 'cerrada', 'pendiente', [
+            'proveedor_seleccionado' => true,
+            'es_propio' => false,
+            'rut_proveedor' => '99.999.999-9',
+            'razon_social' => 'Comercial Reicol Ltda',
+        ])));
+        $this->assertFalse($esGanada->invoke($service, $seg('', 'cerrada', 'pendiente', [
+            'proveedor_seleccionado' => true,
+            'es_propio' => false,
+            'rut_proveedor' => '11.111.111-1',
+            'razon_social' => 'OTRO PROVEEDOR SPA',
+        ])));
     }
 
     #[Test]

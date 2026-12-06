@@ -21,13 +21,16 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
     <p class="text-muted small mb-3">
         Solo cotizaciones con seguimiento <strong>cerrada</strong>, <strong>desierta</strong> o <strong>cancelada</strong>.
         La columna de fecha usa el mismo criterio que <strong>Fecha O/C</strong> del reporte de productos
-        cuando es proveedor de esta instancia (ganador Reicol/Rómulo en MP <strong>o</strong> cotización <strong>aceptada</strong> aquí):
+        cuando es proveedor de esta instancia (cerrada con proveedor seleccionado / ganador propio <strong>o</strong> cotización <strong>aceptada</strong> aquí):
         envío OC <strong>manual de la nota</strong> si existe; si no, <strong>Mercado Público</strong>; si no hay ninguna, la
         <strong>última modificación</strong>. En el resto (ajena / desierta / cancelada sin aceptación local) solo la última modificación.
-        La <strong>comisión 20%</strong> solo aplica a <strong>ganadas</strong>: ganador Reicol/Rómulo en MP
-        <strong>o</strong> cotización <strong>aceptada</strong> en este sitio (aunque MP indique otro ganador o esté cancelada),
-        <strong>y</strong> con código de orden de compra
-        (cuenta el de la nota; si la nota no tiene, el resuelto en MP; si en MP hay OC pero aún no está el número, no aplica comisión).
+        La <strong>comisión 20%</strong> solo aplica a <strong>ganadas</strong>, con el mismo criterio que el reporte
+        <strong>Productos proveedor seleccionado</strong> de este sitio: seguimiento <strong>cerrada</strong> con proveedor
+        seleccionado / ganador propio, <strong>o</strong> cotización <strong>aceptada</strong> aquí
+        (aunque MP indique otro ganador o esté cancelada). <strong>No exige</strong> código de orden de compra.
+        <strong>Venta</strong> = suma de precio × cantidad de las líneas (igual al reporte de productos);
+        <strong>utilidad</strong> = venta − costo; <strong>comisión</strong> = 20% de esa utilidad.
+        La columna Venta {{ number_format($factorBase, 1, ',', '.') }} es solo referencial (costo × {{ number_format($factorBase, 1, ',', '.') }}).
         El <strong>pago</strong> (${{ number_format($pagoFijo, 0, ',', '.') }}) solo aplica si <strong>esta empresa participó</strong> en MP.
         Si MP aún no muestra proveedores cotizando, se indica <em>Sin proveedores en MP</em> (pago $0 hasta confirmar).
         Si ya hay proveedores y no está esta empresa, <em>No participó</em> (pago $0).
@@ -119,17 +122,17 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
                         @include('admin.compra-agil.partials.th-sortable', ['col' => 'seguimiento', 'label' => 'Seguimiento', 'route' => 'admin.compra-agil.resultados.comisiones'])
                         <th>Participó MP</th>
                         <th>Ganada</th>
-                        <th title="Código ingresado en la nota (prevalece para la comisión)">OC nota</th>
+                        <th title="Código ingresado en la nota">OC nota</th>
                         <th title="Código resuelto desde Mercado Público">OC MP</th>
                         @include('admin.compra-agil.partials.th-sortable', ['col' => 'fecha_envio', 'label' => 'Fecha envío OC o última modificación', 'route' => 'admin.compra-agil.resultados.comisiones'])
                         <th>Ejecutivo</th>
                         <th>Región</th>
                         <th class="text-end">Factor</th>
                         <th class="text-end">Costo</th>
-                        <th class="text-end">Venta</th>
-                        <th class="text-end">Venta {{ number_format($factorBase, 1, ',', '.') }}</th>
-                        <th class="text-end">Utilidad</th>
-                        <th class="text-end">20% Comisión</th>
+                        <th class="text-end" title="Suma prod_valor × cantidad (igual al reporte de productos)">Venta</th>
+                        <th class="text-end" title="Referencial: costo × {{ number_format($factorBase, 1, ',', '.') }}; no alimenta la comisión">Venta {{ number_format($factorBase, 1, ',', '.') }}</th>
+                        <th class="text-end" title="Venta − costo (solo ganadas)">Utilidad</th>
+                        <th class="text-end" title="20% de la utilidad">20% Comisión</th>
                         <th class="text-end">Pago</th>
                         <th class="text-end">A pagar</th>
                         <th class="text-end">Acciones</th>

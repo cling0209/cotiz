@@ -21,7 +21,8 @@ return [
     // Factor por región al importar Compra Ágil / Oportunidades (editable después en la nota).
     'factor_precio_venta_rm' => (float) env('COTIZ_FACTOR_PRECIO_VENTA_RM', 1.22),
     'factor_precio_venta_otras' => (float) env('COTIZ_FACTOR_PRECIO_VENTA_OTRAS', 1.30),
-    // Comisiones Compra Ágil (Resultados): utilidad sobre factor_base; pago fijo por cotización con OC.
+    // Comisiones Compra Ágil: venta = prod_valor×cantidad; utilidad = venta−costo; comisión = % utilidad.
+    // factor_base solo referencial (columna Venta 1.2); pago fijo por cotización si participó en MP.
     'comisiones' => [
         'factor_base' => (float) env('COTIZ_COMISIONES_FACTOR_BASE', 1.2),
         'porcentaje' => (float) env('COTIZ_COMISIONES_PORCENTAJE', 0.20),

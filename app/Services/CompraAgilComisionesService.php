@@ -623,34 +623,137 @@ class CompraAgilComisionesService
     }
 
     /**
-     * Ganada para comisión: proveedor de esta instancia y con código OC alfanumérico
-     * (el de la nota si existe; si no, el resuelto en MP). No basta id_orden_compra de MP.
-     *
-     * Proveedor de esta instancia = RUT ganador propio en MP, o nota aceptada en este sitio
-     * (mismo criterio que el reporte «Productos proveedor seleccionado»: la aceptación local
-     * cuenta aunque MP indique otro ganador, esté cancelada o sin proveedor seleccionado).
+     * Ganada para comisión = mismo criterio que «Productos proveedor seleccionado» para este sitio:
+     * - cotización aceptada aquí, o
+     * - seguimiento cerrada y proveedor seleccionado / ganador de esta instancia.
+     * No exige código de orden de compra (el reporte de productos tampoco).
      */
     private function esGanadaParaComision(NotaMpSeguimiento $seg): bool
     {
-        if (! $this->esProveedorPropioParaComision($seg)) {
-            return false;
-        }
-
-        return $seg->ocompraEfectiva() !== '';
+        return $this->esProveedorPropioParaComision($seg);
     }
 
     /**
-     * Esta instancia es el proveedor adjudicado: ganador MP propio o cotización aceptada aquí.
+     * Proveedor de esta instancia (alineado al reporte de productos):
+     * aceptada local, o cerrada con proveedor seleccionado / RUT ganador propio.
      */
     private function esProveedorPropioParaComision(NotaMpSeguimiento $seg): bool
     {
+        $nota = $this->notaDeSeguimiento($seg);
+        if ($nota instanceof Nota && $nota->estaAceptada()) {
+            return true;
+        }
+
+        if ((string) ($seg->resultado_propio ?? '') !== 'cerrada') {
+            return false;
+        }
+
         if ($this->esGanadaPropia($seg->rut_ganador)) {
             return true;
         }
 
-        $nota = $seg->relationLoaded('nota') ? $seg->nota : $seg->nota()->first();
+        return $this->tieneProveedorSeleccionadoDelSitio($seg);
+    }
 
-        return $nota instanceof Nota && $nota->estaAceptada();
+    private function notaDeSeguimiento(NotaMpSeguimiento $seg): ?Nota
+    {
+        if ($seg->relationLoaded('nota')) {
+            $nota = $seg->nota;
+
+            return $nota instanceof Nota ? $nota : null;
+        }
+
+        if (! $seg->exists) {
+            return null;
+        }
+
+        $nota = $seg->nota()->first();
+
+        return $nota instanceof Nota ? $nota : null;
+    }
+
+    /**
+     * Oferta marcada como proveedor seleccionado que pertenece a esta instancia
+     * (es_propio, RUT empresa o razón social Reicol/Romulo del sitio).
+     */
+    private function tieneProveedorSeleccionadoDelSitio(NotaMpSeguimiento $seg): bool
+    {
+        if ($seg->relationLoaded('ofertas')) {
+            $ofertas = $seg->ofertas;
+        } elseif ($seg->exists) {
+            $ofertas = $seg->ofertas()->get();
+        } else {
+            $ofertas = collect();
+        }
+
+        $sitio = $this->etiquetaSitioActual();
+        $rutPropio = $this->rutNormalizado((string) config('cotiz.empresa_rut', ''));
+
+        foreach ($ofertas as $oferta) {
+            if (! $this->esOfertaProveedorSeleccionado($oferta)) {
+                continue;
+            }
+
+            if (filter_var($oferta->es_propio, FILTER_VALIDATE_BOOLEAN)) {
+                return true;
+            }
+
+            if ($rutPropio !== ''
+                && $this->rutNormalizado((string) ($oferta->rut_proveedor ?? '')) === $rutPropio) {
+                return true;
+            }
+
+            if ($sitio !== null && $this->razonSocialCoincideConSitio(
+                (string) ($oferta->razon_social ?? ''),
+                $sitio,
+            )) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function esOfertaProveedorSeleccionado(object $oferta): bool
+    {
+        $flag = $oferta->proveedor_seleccionado ?? false;
+
+        return filter_var($flag, FILTER_VALIDATE_BOOLEAN) || (int) $flag === 1;
+    }
+
+    /** @return 'reicol'|'romulo'|null */
+    private function etiquetaSitioActual(): ?string
+    {
+        $rutPropio = $this->rutNormalizado((string) config('cotiz.empresa_rut', ''));
+        if ($rutPropio === '') {
+            return null;
+        }
+
+        $reicol = $this->rutNormalizado((string) config('cotiz.reicol_rut', ''));
+        if ($reicol !== '' && $rutPropio === $reicol) {
+            return 'reicol';
+        }
+
+        $romulo = $this->rutNormalizado((string) config('cotiz.romulo_rut', ''));
+        if ($romulo !== '' && $rutPropio === $romulo) {
+            return 'romulo';
+        }
+
+        return null;
+    }
+
+    private function razonSocialCoincideConSitio(string $razonSocial, string $sitio): bool
+    {
+        $lower = mb_strtolower(trim($razonSocial));
+        if ($lower === '') {
+            return false;
+        }
+
+        return match ($sitio) {
+            'reicol' => str_contains($lower, 'reicol'),
+            'romulo' => str_contains($lower, 'romulo') || str_contains($lower, 'rómulo'),
+            default => false,
+        };
     }
 
     /**
@@ -755,9 +858,11 @@ class CompraAgilComisionesService
         $estadoParticipacion = $this->estadoParticipacionMp($seg);
         $participoMp = $estadoParticipacion === self::PARTICIPACION_SI;
         $factorBase = $this->factorComisionBase();
-        $venta = (int) round($costo * $factor);
+        // Venta = mismo criterio que reporte «Productos proveedor seleccionado» (prod_valor × cantidad).
+        $venta = $this->ventaNota($nota?->detalle ?? collect());
+        // Venta 1.2: solo referencial (costo × factor_base); no alimenta comisión.
         $venta12 = (int) round($costo * $factorBase);
-        $utilidad = $esGanada ? ($venta12 - $costo) : 0;
+        $utilidad = $esGanada ? ($venta - $costo) : 0;
         $comision = $esGanada ? (int) round($utilidad * $this->porcentajeComision()) : 0;
         // Pago del parámetro solo si esta empresa cotizó en MP; si no o aún sin listado, $0.
         $pago = $participoMp ? $this->pagoPorCotizacion() : 0;
@@ -811,6 +916,18 @@ class CompraAgilComisionesService
     {
         return (int) $detalle->sum(
             fn(NotaDetalle $linea) => (int) $linea->prod_valor_costo * (int) $linea->cantidad
+        );
+    }
+
+    /**
+     * Monto de venta de la nota (igual al reporte de productos): Σ prod_valor × cantidad.
+     *
+     * @param  Collection<int, NotaDetalle>|\Illuminate\Database\Eloquent\Collection<int, NotaDetalle>  $detalle
+     */
+    private function ventaNota($detalle): int
+    {
+        return (int) $detalle->sum(
+            fn(NotaDetalle $linea) => (int) $linea->prod_valor * (int) $linea->cantidad
         );
     }
 
