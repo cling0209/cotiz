@@ -143,4 +143,40 @@ class NotaServiceEncargadoTest extends TestCase
         $nota->refresh();
         $this->assertSame('1392207-20-COT26', $nota->encargado);
     }
+
+    public function test_meta_cambio_encargado_detecta_seguimiento_cerrado(): void
+    {
+        $nota = Nota::query()->create([
+            'nronota' => 16708,
+            'descripcion' => 'Test meta',
+            'fecha' => now()->toDateString(),
+            'usuario' => 'u1',
+            'empresa' => 'Cliente',
+            'encargado' => '1392207-18-COT26',
+            'celular' => '',
+            'contacto' => '',
+            'contactocorreo' => '',
+            'nota_softland' => 16708,
+            'enviadoapi' => 0,
+            'factor_precio_venta' => 1.22,
+            'es_compra_agil' => true,
+        ]);
+
+        NotaMpSeguimiento::query()->create([
+            'nronota' => 16708,
+            'codigo_proceso' => '1392207-18-COT26',
+            'resultado_propio' => 'cerrada',
+            'finalizado' => true,
+        ]);
+
+        $service = app(NotaService::class);
+        $meta = $service->metaCambioEncargadoParaMp($nota, '1392207-20-COT26');
+
+        $this->assertTrue($meta['cambiado']);
+        $this->assertTrue($meta['tenia_seguimiento']);
+        $this->assertTrue($meta['estaba_cerrada']);
+
+        $sinCambio = $service->metaCambioEncargadoParaMp($nota, '1392207-18-COT26');
+        $this->assertFalse($sinCambio['cambiado']);
+    }
 }

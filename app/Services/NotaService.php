@@ -438,6 +438,29 @@ class NotaService
     }
 
     /**
+     * Detecta si el cambio de encargado debe disparar reconsulta a Mercado Público.
+     *
+     * @return array{cambiado: bool, tenia_seguimiento: bool, estaba_cerrada: bool}
+     */
+    public function metaCambioEncargadoParaMp(Nota $nota, ?string $encargadoNuevo): array
+    {
+        $antes = strtoupper(trim((string) $nota->encargado));
+        $nuevo = strtoupper(trim((string) ($encargadoNuevo ?? '')));
+        $nota->loadMissing('mpSeguimiento');
+        $seg = $nota->mpSeguimiento;
+
+        return [
+            'cambiado' => $nuevo !== '' && strcasecmp($nuevo, $antes) !== 0,
+            'tenia_seguimiento' => $seg !== null,
+            'estaba_cerrada' => $seg !== null
+                && (
+                    strtolower(trim((string) ($seg->resultado_propio ?? ''))) === 'cerrada'
+                    || (bool) $seg->finalizado
+                ),
+        ];
+    }
+
+    /**
      * Al corregir el encargado, el informe de Compra Ágil lee codigo_proceso del seguimiento.
      * Si ya hay fila de seguimiento, alinea el código y limpia el snapshot del proceso anterior.
      */

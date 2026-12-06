@@ -1202,6 +1202,8 @@ window.COTIZ_PDFJS_WORKER_URL = @json(asset('js/pdf.worker.min.js?v=1'));
     };
     let lineasLoteUrl = @json(route('admin.cotizaciones.lineas.lote', $nota->nronota));
     let encargadoActual = @json(trim((string) $encargadoMostrado));
+    let tieneSeguimientoMp = @json((bool) ($tieneSeguimientoMp ?? false));
+    let seguimientoEstabaCerrado = @json((bool) ($seguimientoEstabaCerrado ?? false));
     let consultaParValidarUrl = @json(route('admin.cotizaciones.compra-agil-api.validar', $nota->nronota));
     let cotizNronotaActual = @json((int) $nota->nronota);
     const cotizEditUrlTpl = @json(route('admin.cotizaciones.edit', ['nronota' => 999999999]));
@@ -1692,26 +1694,61 @@ window.COTIZ_PDFJS_WORKER_URL = @json(asset('js/pdf.worker.min.js?v=1'));
         );
     });
 
+    async function confirmarCambioEncargadoSiCerrado() {
+        if (!tieneSeguimientoMp) {
+            return true;
+        }
+        const encNuevo = String(document.getElementById('encargado')?.value || '').trim().toUpperCase();
+        const encAntes = String(encargadoActual || '').trim().toUpperCase();
+        if (!encNuevo || encNuevo === encAntes) {
+            return true;
+        }
+        if (!seguimientoEstabaCerrado) {
+            return true;
+        }
+        return dlgConfirm(
+            'Al cambiar el c\u00f3digo se volver\u00e1 a consultar Mercado P\u00fablico y se actualizar\u00e1 el seguimiento (ahora cerrado). \u00bfContinuar?',
+            { title: 'Cambiar c\u00f3digo de cotizaci\u00f3n', type: 'warning' }
+        );
+    }
+
     async function grabarCotizacionAjax() {
         if (grabandoCotizacion) return;
-        grabandoCotizacion = true;
 
         const form = document.getElementById('form-cotizacion');
         const botonesGrabar = form?.querySelectorAll('button[name="accion"][value="grabar"]') ?? [];
+
+        const okCambio = await confirmarCambioEncargadoSiCerrado();
+        if (!okCambio) {
+            return;
+        }
+
+        grabandoCotizacion = true;
         botonesGrabar.forEach((btn) => { btn.disabled = true; });
 
+        const encNuevo = String(document.getElementById('encargado')?.value || '').trim().toUpperCase();
+        const encAntes = String(encargadoActual || '').trim().toUpperCase();
+        const vaAReconsultarMp = tieneSeguimientoMp && encNuevo !== '' && encNuevo !== encAntes;
+
         mostrarLoaderCotiz();
-        setLoaderMensaje('Guardando cabecera…');
+        setLoaderMensaje(vaAReconsultarMp ? 'Guardando y consultando Mercado P\u00fablico\u2026' : 'Guardando cabecera\u2026');
 
         try {
             const cabecera = collectCabeceraFromForm();
 
-            setLoaderMensaje('Guardando cabecera…');
+            setLoaderMensaje(vaAReconsultarMp ? 'Guardando y consultando Mercado P\u00fablico\u2026' : 'Guardando cabecera\u2026');
             const { res: resCab, json: jsonCab } = await postJson(cabeceraUrl, cabecera);
             if (!resCab.ok) {
                 throw new Error(extraerMensajeError(jsonCab, 'No se pudo guardar la cabecera.'));
             }
             sincronizarNronotaDesdeJson(jsonCab);
+            if (jsonCab.mp_consulta) {
+                tieneSeguimientoMp = true;
+                const rp = String(jsonCab.mp_consulta.resultado_propio || '').toLowerCase();
+                seguimientoEstabaCerrado = jsonCab.mp_consulta.ok === true
+                    && (rp === 'cerrada' || rp === 'desierta' || rp === 'cancelada');
+                encargadoActual = encNuevo;
+            }
 
             const lineas = collectLineasFromTable({ soloDirty: true });
             const lotes = chunkArray(lineas, lineasPorLote);

@@ -14,6 +14,7 @@ use App\Services\MaterialesExcelImportService;
 use App\Services\MaterialesImportLockService;
 use App\Services\MaterialesPdfImportService;
 use App\Services\NotaDetalleService;
+use App\Services\NotaMpResultadosService;
 use App\Services\NotaService;
 use App\Services\OrganismoObservacionService;
 use App\Services\OportunidadAdjuntoService;
@@ -44,6 +45,7 @@ class CotizacionController extends Controller
         protected OportunidadParaCotizarService $oportunidadParaCotizar,
         protected OportunidadVinculoService $oportunidadVinculo,
         protected OrganismoObservacionService $organismoObservacion,
+        protected NotaMpResultadosService $notaMpResultados,
     ) {}
 
     public function create(Request $request): View|RedirectResponse
@@ -163,6 +165,14 @@ class CotizacionController extends Controller
         $desdeOportunidades = ($cotizacionListadoQuery['from'] ?? '') === CotizacionListadoRetorno::FROM_OPORTUNIDADES
             && $codigoImportar !== '';
 
+        $nota->loadMissing('mpSeguimiento');
+        $seg = $nota->mpSeguimiento;
+        $seguimientoEstabaCerrado = $seg !== null
+            && (
+                strtolower(trim((string) ($seg->resultado_propio ?? ''))) === 'cerrada'
+                || (bool) $seg->finalizado
+            );
+
         return view('admin.cotizaciones.form', [
             'nota' => $nota,
             'esBorrador' => $esBorrador,
@@ -194,6 +204,8 @@ class CotizacionController extends Controller
             'puedeEditarOcompraYFechaEnvioOc' => $this->puedeEditarOcompraYFechaEnvioOc($request),
             'estadosEntregaDespacho' => \App\Models\NotaDespacho::ESTADOS_ENTREGA,
             'observacionesOrganismo' => $this->organismoObservacion->observacionesParaRut($nota->rutempresa),
+            'tieneSeguimientoMp' => $seg !== null,
+            'seguimientoEstabaCerrado' => $seguimientoEstabaCerrado,
         ]);
     }
 
@@ -338,6 +350,75 @@ class CotizacionController extends Controller
         ];
     }
 
+    /**
+     * Si cambió el encargado y ya había seguimiento, reconsulta MP con el código nuevo.
+     *
+     * @param  array{cambiado: bool, tenia_seguimiento: bool, estaba_cerrada: bool}  $meta
+     * @return array{ok: bool, omitido?: bool, error?: string, resultado_propio?: string|null}|null
+     */
+    private function reconsultarMpTrasCambioEncargado(Nota $nota, array $meta, string $usuario): ?array
+    {
+        if (! ($meta['cambiado'] ?? false) || ! ($meta['tenia_seguimiento'] ?? false)) {
+            return null;
+        }
+
+        $codigo = strtoupper(trim((string) $nota->encargado));
+        if ($codigo === '' || ! $this->notaMpResultados->esCodigoCompraAgil($codigo)) {
+            return [
+                'ok' => false,
+                'omitido' => true,
+                'error' => 'Código guardado; el seguimiento quedó pendiente. Use Consultar MP cuando el código sea Compra Ágil.',
+            ];
+        }
+
+        if (! $this->notaMpResultados->apiConfigurada()) {
+            return [
+                'ok' => false,
+                'omitido' => true,
+                'error' => 'Código guardado; no se pudo consultar MP (ticket no configurado). Use Consultar MP.',
+            ];
+        }
+
+        try {
+            $resultado = $this->notaMpResultados->consultarNotaIndividual((int) $nota->nronota, $usuario);
+
+            return [
+                'ok' => true,
+                'resultado_propio' => $resultado['resultado_propio'] ?? $nota->fresh(['mpSeguimiento'])->mpSeguimiento?->resultado_propio,
+            ];
+        } catch (RuntimeException $e) {
+            return [
+                'ok' => false,
+                'error' => 'Código guardado; no se pudo consultar MP: '.$e->getMessage().' Use Consultar MP.',
+            ];
+        } catch (Throwable $e) {
+            return [
+                'ok' => false,
+                'error' => 'Código guardado; no se pudo consultar MP. Use Consultar MP.',
+            ];
+        }
+    }
+
+    /**
+     * @param  array{ok: bool, omitido?: bool, error?: string, resultado_propio?: string|null}|null  $mpConsulta
+     */
+    private function mensajeTrasConsultaMp(?array $mpConsulta): string
+    {
+        if ($mpConsulta === null) {
+            return '';
+        }
+
+        if ($mpConsulta['ok'] ?? false) {
+            $estado = trim((string) ($mpConsulta['resultado_propio'] ?? ''));
+
+            return $estado !== ''
+                ? ' Seguimiento actualizado desde Mercado Público ('.$estado.').'
+                : ' Seguimiento actualizado desde Mercado Público.';
+        }
+
+        return ' '.trim((string) ($mpConsulta['error'] ?? 'Código guardado; no se pudo consultar MP. Use Consultar MP.'));
+    }
+
     private function respuestaNotaNoExiste(int $nronota): JsonResponse
     {
         return response()->json([
@@ -448,6 +529,9 @@ class CotizacionController extends Controller
         }
 
         $eraSinNumero = $nota->requiereNumeroCotizacion();
+        $metaEncargado = $interna
+            ? ['cambiado' => false, 'tenia_seguimiento' => false, 'estaba_cerrada' => false]
+            : $this->notaService->metaCambioEncargadoParaMp($nota, $datos['encargado'] ?? null);
 
         $datos = $this->filtrarObservacionEjecutivoSegunPermiso($request, $nota, $datos);
         $datos = $this->filtrarOcompraYFechaEnvioOcSegunPermiso($request, $nota, $datos);
@@ -470,6 +554,13 @@ class CotizacionController extends Controller
             : ($eraSinNumero
                 ? 'Número de cotización guardado. Ya puede agregar productos.'
                 : 'Cotización guardada.');
+
+        $mpConsulta = $this->reconsultarMpTrasCambioEncargado(
+            $nota->fresh(),
+            $metaEncargado,
+            (string) $request->user()->username,
+        );
+        $mensaje .= $this->mensajeTrasConsultaMp($mpConsulta);
 
         return $this->redirectTrasGuardar($request, $nronota, $mensaje);
     }
@@ -522,6 +613,9 @@ class CotizacionController extends Controller
         }
 
         $eraSinNumero = $nota->requiereNumeroCotizacion();
+        $metaEncargado = $interna
+            ? ['cambiado' => false, 'tenia_seguimiento' => false, 'estaba_cerrada' => false]
+            : $this->notaService->metaCambioEncargadoParaMp($nota, $datos['encargado'] ?? null);
 
         $datos = $this->filtrarObservacionEjecutivoSegunPermiso($request, $nota, $datos);
         $datos = $this->filtrarOcompraYFechaEnvioOcSegunPermiso($request, $nota, $datos);
@@ -547,11 +641,19 @@ class CotizacionController extends Controller
                 ? 'Número de cotización guardado. Ya puede agregar productos.'
                 : 'Cotización guardada.');
 
+        $mpConsulta = $this->reconsultarMpTrasCambioEncargado(
+            $nota->fresh(),
+            $metaEncargado,
+            (string) $request->user()->username,
+        );
+        $mensaje .= $this->mensajeTrasConsultaMp($mpConsulta);
+
         return response()->json(array_merge([
             'ok' => true,
             'mensaje' => $mensaje,
             'era_sin_numero' => $eraSinNumero,
-        ], $this->metaNotaJson($nota, $recienCreada)));
+            'mp_consulta' => $mpConsulta,
+        ], $this->metaNotaJson($nota->fresh(), $recienCreada)));
     }
 
     public function guardarLineasLote(Request $request, int $nronota): JsonResponse
