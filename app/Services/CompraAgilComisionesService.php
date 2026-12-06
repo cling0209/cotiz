@@ -852,6 +852,11 @@ class CompraAgilComisionesService
 
         $esGanada = $this->esGanadaParaComision($seg);
         $estadoParticipacion = $this->estadoParticipacionMp($seg);
+        // Si ganó (aceptada / proveedor seleccionado del sitio), no puede figurar como
+        // "No participó": la victoria implica participación para UI y pago.
+        if ($esGanada && $estadoParticipacion !== self::PARTICIPACION_SI) {
+            $estadoParticipacion = self::PARTICIPACION_SI;
+        }
         $participoMp = $estadoParticipacion === self::PARTICIPACION_SI;
         $factorBase = $this->factorComisionBase();
         // Montos de venta/costo solo en ganadas (mismo universo que productos proveedor seleccionado).
@@ -863,7 +868,7 @@ class CompraAgilComisionesService
         $venta12 = $esGanada ? (int) round($costoBruto * $factorBase) : 0;
         $utilidad = $esGanada ? ($venta - $costo) : 0;
         $comision = $esGanada ? (int) round($utilidad * $this->porcentajeComision()) : 0;
-        // Pago del parámetro solo si esta empresa cotizó en MP; si no o aún sin listado, $0.
+        // Pago del parámetro si participó en MP (incluye ganadas).
         $pago = $participoMp ? $this->pagoPorCotizacion() : 0;
 
         $ejecutivoUsername = trim((string) ($nota->usuario ?? ''));

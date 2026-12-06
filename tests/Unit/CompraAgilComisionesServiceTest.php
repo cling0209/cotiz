@@ -450,10 +450,40 @@ class CompraAgilComisionesServiceTest extends TestCase
 
         $ganada = $enriquecer->invoke($service, $armar('76.111.111-1', 'cerrada', true));
         $this->assertTrue($ganada->es_ganada);
+        $this->assertTrue($ganada->participo_mp);
+        $this->assertSame('Sí', $ganada->participacion_mp_label);
         $this->assertSame(2000, $ganada->venta);
         $this->assertSame(1000, $ganada->costo);
         $this->assertSame(1000, $ganada->utilidad);
         $this->assertSame(200, $ganada->comision_20);
+
+        // Aceptada local aunque MP solo liste ajenos: ganada ⇒ participó (no "No participó").
+        $notaAceptada = new \App\Models\Nota([
+            'usuario' => 'ej',
+            'factor_precio_venta' => 1.3,
+            'estado' => 'aceptada',
+        ]);
+        $notaAceptada->setRelation('detalle', $detalle);
+        $notaAceptada->setRelation('usuarioRel', null);
+        $segAceptada = new \App\Models\NotaMpSeguimiento([
+            'nronota' => 2,
+            'resultado_propio' => 'cancelada',
+            'rut_ganador' => '11.111.111-1',
+            'codigo_proceso' => 'CA-2',
+        ]);
+        $segAceptada->setRelation('nota', $notaAceptada);
+        $segAceptada->setRelation('ofertas', collect([
+            new \App\Models\NotaMpOferta([
+                'rut_proveedor' => '11.111.111-1',
+                'es_propio' => false,
+                'razon_social' => 'OTRO SPA',
+            ]),
+        ]));
+        $aceptada = $enriquecer->invoke($service, $segAceptada);
+        $this->assertTrue($aceptada->es_ganada);
+        $this->assertTrue($aceptada->participo_mp);
+        $this->assertSame('Sí', $aceptada->participacion_mp_label);
+        $this->assertGreaterThan(0, $aceptada->pago);
 
         // RUT propio sin oferta seleccionada: no es ganada (igual productos).
         $soloRut = $enriquecer->invoke($service, $armar('76.111.111-1'));
