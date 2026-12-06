@@ -3137,8 +3137,8 @@ class NotaMpResultadosService
         NotaMpOferta::query()->where('nronota', $nronota)->delete();
 
         $rutPropio = $this->ganador->rutEmpresaPropia();
-        $idOrdenCompra = $this->ordenCompraMp->idOrdenCompraDesdePayload($payload);
         $proveedores = is_array($payload['proveedores_cotizando'] ?? null) ? $payload['proveedores_cotizando'] : [];
+        $adjudicados = $this->ganador->proveedoresAdjudicados($payload);
         $lineasBatch = [];
         $now = now();
         $tamanoLote = 500;
@@ -3151,7 +3151,8 @@ class NotaMpResultadosService
             $this->assertAntesDeDeadline($deadline, $nronota, (string) ($payload['codigo'] ?? ''), 'guardando ofertas');
 
             $rut = trim((string) ($prov['rut_proveedor'] ?? ''));
-            $esGanador = $this->ganador->esProveedorGanador($prov, $idOrdenCompra);
+            // Misma preferencia que rut_ganador: selección explícita > id_oc.
+            $esGanador = $this->ganador->proveedorEstaEntreAdjudicados($prov, $adjudicados);
 
             $oferta = NotaMpOferta::query()->create([
                 'nronota' => $nronota,

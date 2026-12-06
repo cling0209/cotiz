@@ -22,18 +22,28 @@ class CompraAgilGanadorResolver
             : [];
         $idOrdenCompra = isset($payload['id_orden_compra']) ? (int) $payload['id_orden_compra'] : null;
 
-        $adjudicados = [];
+        // Preferir selección explícita de MP sobre coincidencia por id_oc.
+        // Si no, un proveedor con id_oc = id_orden_compra (p. ej. AITRUST) podía
+        // quedar como ganador aunque la UI de MP muestre otro seleccionado (Reicol).
+        $porSeleccion = [];
+        $porOc = [];
         foreach ($proveedores as $prov) {
             if (! is_array($prov)) {
                 continue;
             }
-            if ($this->esProveedorGanador($prov, $idOrdenCompra)) {
-                $adjudicados[] = $prov;
+            if ($this->tieneSeleccionExplicita($prov)) {
+                $porSeleccion[] = $prov;
+            } elseif ($this->coincideIdOcConOrden($prov, $idOrdenCompra)) {
+                $porOc[] = $prov;
             }
         }
 
-        if ($adjudicados !== []) {
-            return $adjudicados;
+        if ($porSeleccion !== []) {
+            return $porSeleccion;
+        }
+
+        if ($porOc !== []) {
+            return $porOc;
         }
 
         if (count($proveedores) === 1 && is_array($proveedores[0])) {
@@ -83,18 +93,76 @@ class CompraAgilGanadorResolver
      */
     public function esProveedorGanador(array $prov, ?int $idOrdenCompra = null): bool
     {
+        return $this->tieneSeleccionExplicita($prov)
+            || $this->coincideIdOcConOrden($prov, $idOrdenCompra);
+    }
+
+    /**
+     * Flag de selección del comprador en la API (plano o anidado).
+     *
+     * @param  array<string, mixed>  $prov
+     */
+    public function tieneSeleccionExplicita(array $prov): bool
+    {
         if (! empty($prov['seleccion']['proveedor_seleccionado'])) {
             return true;
         }
 
-        if ((int) ($prov['proveedor_seleccionado'] ?? 0) === 1) {
-            return true;
+        $flag = $prov['proveedor_seleccionado'] ?? null;
+        if ($flag === null || $flag === '' || $flag === false) {
+            return false;
+        }
+
+        if (is_bool($flag)) {
+            return $flag;
+        }
+
+        if (is_int($flag) || is_float($flag)) {
+            return (int) $flag === 1;
+        }
+
+        $str = strtolower(trim((string) $flag));
+
+        return in_array($str, ['1', 'true', 't', 'yes', 'si', 'sí'], true);
+    }
+
+    /**
+     * @param  array<string, mixed>  $prov
+     */
+    private function coincideIdOcConOrden(array $prov, ?int $idOrdenCompra): bool
+    {
+        if ($idOrdenCompra === null || $idOrdenCompra <= 0) {
+            return false;
         }
 
         $activo = (int) ($prov['activo'] ?? 0) === 1;
         $idOc = isset($prov['id_oc']) ? (int) $prov['id_oc'] : null;
-        if ($activo && $idOrdenCompra !== null && $idOc === $idOrdenCompra) {
-            return true;
+
+        return $activo && $idOc === $idOrdenCompra;
+    }
+
+    /**
+     * ¿Este proveedor está entre los adjudicados preferidos del payload?
+     *
+     * @param  array<string, mixed>  $prov
+     * @param  list<array<string, mixed>>  $adjudicados
+     */
+    public function proveedorEstaEntreAdjudicados(array $prov, array $adjudicados): bool
+    {
+        $rut = trim((string) ($prov['rut_proveedor'] ?? ''));
+        $idCot = isset($prov['id_cotizacion']) ? (int) $prov['id_cotizacion'] : null;
+
+        foreach ($adjudicados as $adj) {
+            if (! is_array($adj)) {
+                continue;
+            }
+            if ($rut !== '' && $this->rutsCoinciden($rut, (string) ($adj['rut_proveedor'] ?? ''))) {
+                return true;
+            }
+            $idCotAdj = isset($adj['id_cotizacion']) ? (int) $adj['id_cotizacion'] : null;
+            if ($idCot !== null && $idCot > 0 && $idCot === $idCotAdj) {
+                return true;
+            }
         }
 
         return false;

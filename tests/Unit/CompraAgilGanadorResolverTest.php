@@ -114,4 +114,38 @@ class CompraAgilGanadorResolverTest extends TestCase
         $this->assertSame('cerrada', $this->resolver->resultadoPropio($payload));
         $this->assertFalse($this->resolver->esEstadoFinal($payload));
     }
+
+    public function test_prioriza_seleccion_explicita_sobre_id_oc_de_otro(): void
+    {
+        // Caso 1638-958-COT26: MP UI muestra Reicol seleccionado; otro proveedor
+        // trae id_oc = id_orden_compra y antes quedaba como ganador en el sistema.
+        $payload = [
+            'estado' => ['codigo' => 'proveedor_seleccionado', 'glosa' => 'Proveedor seleccionado'],
+            'id_orden_compra' => 55897602,
+            'proveedores_cotizando' => [
+                [
+                    'rut_proveedor' => '76.111.111-1',
+                    'razon_social' => 'INVERSIONES AITRUST SPA',
+                    'proveedor_seleccionado' => 0,
+                    'activo' => 1,
+                    'id_oc' => 55897602,
+                    'monto_total' => 982854,
+                ],
+                [
+                    'rut_proveedor' => '76.356.855-5',
+                    'razon_social' => 'COMERCIALIZADORA REICOL SPA',
+                    'proveedor_seleccionado' => 1,
+                    'activo' => 1,
+                    'id_oc' => null,
+                    'monto_total' => 1104012,
+                ],
+            ],
+        ];
+
+        $ganador = $this->resolver->ganadorPrincipal($payload);
+
+        $this->assertSame('COMERCIALIZADORA REICOL SPA', $ganador['razon_social'] ?? null);
+        $this->assertSame('76356855-5', $this->resolver->rutGanador($payload));
+        $this->assertCount(1, $this->resolver->proveedoresAdjudicados($payload));
+    }
 }
