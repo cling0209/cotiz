@@ -28,7 +28,8 @@
     $factorValor = (float) ($nota->factor_precio_venta ?? config('cotiz.factor_precio_venta'));
     $factorMostrado = number_format($factorValor, 2, ',', '');
     $factorInput = old('factor_precio_venta', $factorMostrado);
-    $detalleColspan = ($desdeAdjudicadas ? 15 : 16) - ($mostrarSoftland ? 0 : 1);
+    $puedeMarcarSinComision = $puedeMarcarSinComision ?? false;
+    $detalleColspan = ($desdeAdjudicadas ? 15 : 16) - ($mostrarSoftland ? 0 : 1) + ($puedeMarcarSinComision ? 1 : 0);
     $totalConIva = (int) $total + (int) round(((int) $total) * 19 / 100);
 @endphp
 
@@ -465,6 +466,9 @@
                     <col class="col-linea-cantidad">
                     <col class="col-linea-total">
                     <col class="col-linea-orden">
+                    @if($puedeMarcarSinComision)
+                    <col class="col-linea-sin-comision">
+                    @endif
                     @unless($desdeAdjudicadas)
                     <col class="col-linea-eliminar">
                     @endunless
@@ -488,6 +492,9 @@
                         <th class="linea-cantidad-col">Cantidad</th>
                         <th class="linea-total-col">Total</th>
                         <th class="linea-orden-col">Orden</th>
+                        @if($puedeMarcarSinComision)
+                            <th class="linea-sin-comision-col" title="No entra al informe de comisiones">Sin<br>comisi&oacute;n</th>
+                        @endif
                         @unless($desdeAdjudicadas)
                             <th class="linea-eliminar-col">Acci&oacute;n</th>
                         @endunless
@@ -503,6 +510,7 @@
                             'totalLineas' => $lineas->count(),
                             'desdeAdjudicadas' => $desdeAdjudicadas,
                             'mostrarSoftland' => $mostrarSoftland,
+                            'puedeMarcarSinComision' => $puedeMarcarSinComision,
                         ])
                     @empty
                         <tr><td colspan="{{ $detalleColspan }}" class="text-muted text-center py-3">@if($desdeAdjudicadas)Sin l&iacute;neas.@else Sin l&iacute;neas. Use &laquo;Importar desde Compra &Aacute;gil&raquo; o &laquo;Agregar producto&raquo;.@endif</td></tr>
@@ -1444,6 +1452,10 @@ window.COTIZ_PDFJS_WORKER_URL = @json(asset('js/pdf.worker.min.js?v=1'));
         if (descMaestro) linea.prod_descripcion_maestro = descMaestro.value;
         if (observacion) linea.observacion = observacion.value;
         if (observacionCliente) linea.observacion_cliente = observacionCliente.value;
+        const dex = tr.querySelector('.linea-envio-dex-unitario');
+        if (dex && dex.value !== '') linea.envio_dex_unitario = parseInt(dex.value, 10) || 0;
+        const excluir = tr.querySelector('.linea-excluir-comision');
+        if (excluir) linea.excluir_comision = excluir.checked ? 1 : 0;
         return linea;
     }
 
@@ -1968,6 +1980,13 @@ window.COTIZ_PDFJS_WORKER_URL = @json(asset('js/pdf.worker.min.js?v=1'));
     marcarLineasRepetidas();
 
     document.getElementById('tabla_detalle')?.addEventListener('input', e => {
+        if (e.target.matches('.linea-excluir-comision')) {
+            const trEx = e.target.closest('tr[data-linea]');
+            if (trEx) {
+                trEx.classList.toggle('linea-sin-comision', e.target.checked);
+                marcarLineaDirty(trEx);
+            }
+        }
         if (e.target.matches('.linea-prod-valor, .linea-cantidad')) {
             recalcularMontoTotal();
         }
@@ -6233,6 +6252,15 @@ window.COTIZ_PDFJS_WORKER_URL = @json(asset('js/pdf.worker.min.js?v=1'));
         const actual = parseInt(String(envioDexTargetInput.value || '0'), 10) || 0;
         envioDexTargetInput.value = String(actual + extra);
         envioDexTargetInput.dispatchEvent(new Event('input', { bubbles: true }));
+        const tr = envioDexTargetInput.closest('tr[data-linea]');
+        const dexHidden = tr?.querySelector('.linea-envio-dex-unitario');
+        if (dexHidden) {
+            const prevDex = parseInt(String(dexHidden.value || '0'), 10) || 0;
+            dexHidden.value = String(prevDex + extra);
+        }
+        if (tr && typeof marcarLineaDirty === 'function') {
+            marcarLineaDirty(tr);
+        }
         if (typeof recalcularMontoTotal === 'function') {
             recalcularMontoTotal();
         }

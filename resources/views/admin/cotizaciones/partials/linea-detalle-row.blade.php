@@ -2,11 +2,15 @@
     $linea = $row['linea'];
     $totalLineas = $totalLineas ?? 1;
     $mostrarSoftland = $mostrarSoftland ?? auth()->user()?->isSuperAdmin();
+    $puedeMarcarSinComision = $puedeMarcarSinComision ?? false;
+    $excluirComision = (bool) ($linea->excluir_comision ?? false);
+    $envioDexUnitario = (int) ($linea->envio_dex_unitario ?? 0);
 @endphp
 <tr
     @class([
         'linea-repetida' => $row['repetidos'] > 1,
         'linea-pendiente-vinculo' => $row['pendiente_vinculo'],
+        'linea-sin-comision' => $excluirComision,
     ])
     data-linea="{{ $idx }}"
     data-prod="{{ $linea->prod_item }}"
@@ -147,6 +151,7 @@
     <td class="linea-precio-unitario-cell">
         <div class="linea-precio-unitario-wrap">
             <input type="number" name="lineas[{{ $idx }}][prod_valor]" class="linea-prod-valor" min="0" value="{{ old('lineas.'.$idx.'.prod_valor', $linea->prod_valor) }}" title="Precio unitario">
+            <input type="hidden" name="lineas[{{ $idx }}][envio_dex_unitario]" class="linea-envio-dex-unitario" value="{{ old('lineas.'.$idx.'.envio_dex_unitario', $envioDexUnitario) }}">
             <button
                 type="button"
                 class="btn btn-outline-secondary btn-sm btn-envio-dex-linea px-1"
@@ -185,6 +190,19 @@
             </div>
         </div>
     </td>
+    @if($puedeMarcarSinComision)
+    <td class="linea-sin-comision-cell text-center">
+        <input type="hidden" name="lineas[{{ $idx }}][excluir_comision]" value="0">
+        <input
+            type="checkbox"
+            name="lineas[{{ $idx }}][excluir_comision]"
+            class="form-check-input linea-excluir-comision"
+            value="1"
+            title="Excluir del informe de comisiones"
+            @checked(old('lineas.'.$idx.'.excluir_comision', $excluirComision))
+        >
+    </td>
+    @endif
     @unless($desdeAdjudicadas ?? false)
     <td class="eliminar-cell" data-prod="{{ $linea->prod_item }}" data-orden="{{ $linea->orden }}"></td>
     @endunless

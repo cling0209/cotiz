@@ -68,6 +68,7 @@ class UserController extends Controller
             'perfil' => $perfil,
             'puede_gestionar_frases' => $puedeGestionarFrases,
             'activo' => $activo,
+            'comision_porcentaje' => $this->normalizarComisionPorcentaje($datos['comision_porcentaje'] ?? null),
             'password' => $datos['password'],
         ]);
 
@@ -122,6 +123,7 @@ class UserController extends Controller
             'perfil' => $perfil,
             'puede_gestionar_frases' => $puedeGestionarFrases,
             'activo' => $activo,
+            'comision_porcentaje' => $this->normalizarComisionPorcentaje($datos['comision_porcentaje'] ?? null),
         ];
 
         if (! empty($datos['password'])) {
@@ -253,6 +255,7 @@ class UserController extends Controller
             'perfil' => ['required', 'integer', Rule::in([User::PERFIL_SUPERADMIN, User::PERFIL_EJECUTIVO])],
             'puede_gestionar_frases' => ['sometimes', 'boolean'],
             'activo' => ['sometimes', 'boolean'],
+            'comision_porcentaje' => ['nullable', 'numeric', 'min:0', 'max:100'],
         ];
 
         if ($esNuevo) {
@@ -278,5 +281,16 @@ class UserController extends Controller
         ];
 
         return $rules;
+    }
+
+    private function normalizarComisionPorcentaje(mixed $valor): ?float
+    {
+        if ($valor === null || $valor === '') {
+            return null;
+        }
+
+        $pct = round((float) $valor, 2);
+
+        return $pct > 0 ? $pct : null;
     }
 }

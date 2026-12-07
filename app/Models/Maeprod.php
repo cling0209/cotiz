@@ -138,6 +138,7 @@ class Maeprod extends Model
         'prod_item', 'prod_nombre', 'prod_imagen', 'prod_valor', 'prod_stock_real',
         'prod_gramaje', 'peso_kg', 'prod_familia', 'prod_item_softland', 'prod_valor_fecha',
         'prod_item_softland_fecha', 'prod_valor_costo', 'prod_user_upd',
+        'comision_flete_adicional', 'flete_adicional_unitario',
     ];
 
     protected function casts(): array
@@ -146,6 +147,8 @@ class Maeprod extends Model
             'prod_valor_fecha' => 'datetime',
             'prod_item_softland_fecha' => 'datetime',
             'peso_kg' => 'decimal:3',
+            'comision_flete_adicional' => 'boolean',
+            'flete_adicional_unitario' => 'integer',
         ];
     }
 

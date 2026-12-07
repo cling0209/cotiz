@@ -11,7 +11,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 
-#[Fillable(['username', 'nombre', 'apellidop', 'apellidom', 'correo', 'perfil', 'puede_gestionar_frases', 'activo', 'empresa', 'ccosto', 'password'])]
+#[Fillable(['username', 'nombre', 'apellidop', 'apellidom', 'correo', 'perfil', 'puede_gestionar_frases', 'activo', 'empresa', 'ccosto', 'password', 'comision_porcentaje'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -116,6 +116,27 @@ class User extends Authenticatable
             && in_array($this->perfil, [self::PERFIL_SUPERADMIN, self::PERFIL_ADMIN_CLIENTE], true);
     }
 
+    /** Marcar líneas «sin comisión» en cotización ganada/aceptada. */
+    public function canMarcarLineaSinComision(): bool
+    {
+        return $this->isSuperAdmin()
+            || $this->perfil === self::PERFIL_ADMIN_CLIENTE;
+    }
+
+    /**
+     * % propio sobre venta sin flete (ej. 14). Null = default config (20% utilidad).
+     */
+    public function comisionPorcentajeCustom(): ?float
+    {
+        if ($this->comision_porcentaje === null || $this->comision_porcentaje === '') {
+            return null;
+        }
+
+        $pct = (float) $this->comision_porcentaje;
+
+        return $pct > 0 ? $pct : null;
+    }
+
     /**
      * Agregar/quitar frases de vinculación Agile en productos.
      * Superadmin siempre; ejecutivo solo si se le otorgó el permiso en Usuarios.
@@ -172,6 +193,7 @@ class User extends Authenticatable
             'perfil' => 'integer',
             'puede_gestionar_frases' => 'boolean',
             'activo' => 'boolean',
+            'comision_porcentaje' => 'decimal:2',
         ];
     }
 }

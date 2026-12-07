@@ -19,12 +19,15 @@ class NotaDetalle extends Model
         'nronota', 'prod_item', 'prod_valor', 'cantidad', 'fechahora',
         'orden', 'prod_valor_costo', 'prod_item_agile', 'prod_descripcion_agile',
         'prod_descripcion_maestro', 'observacion', 'observacion_cliente', 'imagen_ref',
+        'excluir_comision', 'envio_dex_unitario',
     ];
 
     protected function casts(): array
     {
         return [
             'fechahora' => 'datetime',
+            'excluir_comision' => 'boolean',
+            'envio_dex_unitario' => 'integer',
         ];
     }
 

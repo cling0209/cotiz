@@ -201,6 +201,14 @@ class NotaDetalleService
                 $lineaUpdates['observacion_cliente'] = $obsCliente !== '' ? $obsCliente : null;
             }
 
+            if (array_key_exists('excluir_comision', $datos)) {
+                $lineaUpdates['excluir_comision'] = filter_var($datos['excluir_comision'], FILTER_VALIDATE_BOOLEAN);
+            }
+
+            if (array_key_exists('envio_dex_unitario', $datos)) {
+                $lineaUpdates['envio_dex_unitario'] = max(0, (int) $datos['envio_dex_unitario']);
+            }
+
             if (! $this->lineaTieneCambios($linea, $lineaUpdates)) {
                 return $softlandCambio;
             }
@@ -233,8 +241,16 @@ class NotaDetalleService
         foreach ($updates as $campo => $nuevo) {
             $actual = $linea->{$campo};
 
-            if (in_array($campo, ['prod_valor', 'cantidad', 'prod_valor_costo'], true)) {
+            if (in_array($campo, ['prod_valor', 'cantidad', 'prod_valor_costo', 'envio_dex_unitario'], true)) {
                 if ((int) $actual !== (int) $nuevo) {
+                    return true;
+                }
+
+                continue;
+            }
+
+            if ($campo === 'excluir_comision') {
+                if ((bool) $actual !== (bool) $nuevo) {
                     return true;
                 }
 

@@ -24,22 +24,15 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
         cuando es ganada (cerrada con oferta <strong>proveedor seleccionado</strong> de este sitio <strong>o</strong> cotización <strong>aceptada</strong> aquí):
         envío OC <strong>manual de la nota</strong> si existe; si no, <strong>Mercado Público</strong>
         (sin usar la última modificación). En el resto (ajena / desierta / cancelada sin aceptación local) solo la última modificación.
-        La <strong>comisión 20%</strong> solo aplica a <strong>ganadas</strong>, con el mismo criterio que el reporte
+        La <strong>comisión</strong> solo aplica a <strong>ganadas</strong>, con el mismo criterio que el reporte
         <strong>Productos proveedor seleccionado</strong> de este sitio: seguimiento <strong>cerrada</strong> con oferta
         proveedor seleccionado de este sitio, <strong>o</strong> cotización <strong>aceptada</strong> aquí
         (aunque MP indique otro ganador o esté cancelada). <strong>No exige</strong> código de orden de compra.
-        <strong>Venta</strong>, <strong>costo</strong>, <strong>utilidad</strong> y <strong>comisión</strong> solo en filas <strong>ganadas</strong>
-        (debe cuadrar con productos por Fecha O/C; el pago ${{ number_format($pagoFijo, 0, ',', '.') }} es aparte).
-        En el <strong>resumen por ejecutivo</strong>: esos montos solo de ganadas; el <strong>pago</strong> suma todas las cotizaciones
-        en las que esta empresa <strong>participó</strong> en MP
-        (${{ number_format($pagoFijo, 0, ',', '.') }} c/u, parámetro
-        <a href="{{ route('admin.parametros.index') }}" class="link-secondary">Valor por cotización realizada</a>).
-        La columna Venta {{ number_format($factorBase, 1, ',', '.') }} es solo referencial (costo × {{ number_format($factorBase, 1, ',', '.') }}).
-        El <strong>pago</strong> en el detalle es el valor del parámetro
-        <a href="{{ route('admin.parametros.index') }}" class="link-secondary">Valor por cotización realizada</a>
-        (${{ number_format($pagoFijo, 0, ',', '.') }}) solo si <strong>esta empresa participó</strong> en MP.
-        Si MP aún no muestra proveedores cotizando, se indica <em>Sin proveedores en MP</em> (pago $0 hasta confirmar).
-        Si ya hay proveedores y no está esta empresa, <em>No participó</em> (pago $0).
+        <strong>Costo</strong> = (venta − DEX) ÷ factor; <strong>Venta {{ number_format($factorBase, 1, ',', '.') }}</strong> = costo × {{ number_format($factorBase, 1, ',', '.') }}
+        (saca el flete del 1,22 / 1,30). <strong>Utilidad</strong> = venta {{ number_format($factorBase, 1, ',', '.') }} − costo − flete maestro.
+        Default: <strong>20% sobre utilidad</strong>; si el usuario tiene % en mantenedor, ese % sobre venta {{ number_format($factorBase, 1, ',', '.') }}.
+        Líneas marcadas <em>sin comisión</em> no suman. El <strong>pago</strong> (${{ number_format($pagoFijo, 0, ',', '.') }}) es aparte si participó en MP.
+        Detalle de productos: columnas Excluido, Flete DEX y Flete maestro.
     </p>
 
     <form method="GET" action="{{ route('admin.compra-agil.resultados.comisiones') }}" class="card shadow-sm mb-3" data-no-loader>
@@ -135,11 +128,14 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
                         <th>Ejecutivo</th>
                         <th>Región</th>
                         <th class="text-end">Factor</th>
-                        <th class="text-end">Costo</th>
-                        <th class="text-end" title="Suma prod_valor × cantidad (igual al reporte de productos)">Venta</th>
-                        <th class="text-end" title="Referencial: costo × {{ number_format($factorBase, 1, ',', '.') }}; no alimenta la comisión">Venta {{ number_format($factorBase, 1, ',', '.') }}</th>
-                        <th class="text-end" title="Venta − costo (solo ganadas)">Utilidad</th>
-                        <th class="text-end" title="20% de la utilidad">20% Comisión</th>
+                        <th class="text-end" title="(Venta − DEX) ÷ factor">Costo</th>
+                        <th class="text-end" title="Suma prod_valor × cantidad">Venta</th>
+                        <th class="text-end" title="Costo × {{ number_format($factorBase, 1, ',', '.') }} (sin flete del factor)">Venta {{ number_format($factorBase, 1, ',', '.') }}</th>
+                        <th class="text-end" title="DEX Correos Chile embebido en unitario">Flete DEX</th>
+                        <th class="text-end" title="Flete adicional del maestro × cantidad">Flete maestro</th>
+                        <th class="text-end" title="Venta 1.2 − costo − flete maestro">Utilidad</th>
+                        <th class="text-end" title="% default sobre utilidad o % usuario sobre venta 1.2">Comisión</th>
+                        <th class="text-end">%</th>
                         <th class="text-end">Pago</th>
                         <th class="text-end">A pagar</th>
                         <th class="text-end">Acciones</th>
@@ -197,8 +193,11 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
                         <td class="text-end small tabular-nums">${{ number_format($fila->costo, 0, ',', '.') }}</td>
                         <td class="text-end small tabular-nums">${{ number_format($fila->venta, 0, ',', '.') }}</td>
                         <td class="text-end small tabular-nums">${{ number_format($fila->venta_12, 0, ',', '.') }}</td>
+                        <td class="text-end small tabular-nums">${{ number_format($fila->flete_dex ?? 0, 0, ',', '.') }}</td>
+                        <td class="text-end small tabular-nums">${{ number_format($fila->flete_maestro ?? 0, 0, ',', '.') }}</td>
                         <td class="text-end small tabular-nums">${{ number_format($fila->utilidad, 0, ',', '.') }}</td>
                         <td class="text-end small tabular-nums">${{ number_format($fila->comision_20, 0, ',', '.') }}</td>
+                        <td class="text-end small">{{ $fila->comision_pct_label ?? '—' }}</td>
                         <td class="text-end small tabular-nums">${{ number_format($fila->pago, 0, ',', '.') }}</td>
                         <td class="text-end small fw-semibold tabular-nums">${{ number_format($fila->a_pagar, 0, ',', '.') }}</td>
                         <td class="text-end text-nowrap">

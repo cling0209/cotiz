@@ -230,6 +230,8 @@ class MaeprodAdminService
             'prod_stock_real' => isset($datos['prod_stock_real']) ? (int) $datos['prod_stock_real'] : null,
             'prod_gramaje' => trim((string) ($datos['prod_gramaje'] ?? '')) ?: null,
             'peso_kg' => $this->nullablePesoKg($datos['peso_kg'] ?? null),
+            'comision_flete_adicional' => filter_var($datos['comision_flete_adicional'] ?? false, FILTER_VALIDATE_BOOLEAN),
+            'flete_adicional_unitario' => max(0, (int) ($datos['flete_adicional_unitario'] ?? 0)),
             'prod_familia' => trim((string) ($datos['prod_familia'] ?? '')) ?: null,
             'prod_item_softland' => $softland,
             'prod_item_softland_fecha' => $softland !== null ? now() : null,
@@ -261,6 +263,12 @@ class MaeprodAdminService
             'peso_kg' => array_key_exists('peso_kg', $datos)
                 ? $this->nullablePesoKg($datos['peso_kg'])
                 : $producto->peso_kg,
+            'comision_flete_adicional' => array_key_exists('comision_flete_adicional', $datos)
+                ? filter_var($datos['comision_flete_adicional'], FILTER_VALIDATE_BOOLEAN)
+                : (bool) $producto->comision_flete_adicional,
+            'flete_adicional_unitario' => array_key_exists('flete_adicional_unitario', $datos)
+                ? max(0, (int) $datos['flete_adicional_unitario'])
+                : (int) ($producto->flete_adicional_unitario ?? 0),
             'prod_familia' => trim((string) ($datos['prod_familia'] ?? '')) ?: null,
             'prod_stock_real' => isset($datos['prod_stock_real']) ? (int) $datos['prod_stock_real'] : $producto->prod_stock_real,
         ];
@@ -407,6 +415,8 @@ class MaeprodAdminService
             'prod_stock_real' => ['nullable', 'integer', 'min:0'],
             'prod_gramaje' => $reglasGramaje,
             'peso_kg' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'comision_flete_adicional' => ['sometimes', 'boolean'],
+            'flete_adicional_unitario' => ['nullable', 'integer', 'min:0'],
             'prod_familia' => $reglasFamilia,
         ];
 

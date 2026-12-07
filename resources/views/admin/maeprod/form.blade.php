@@ -174,6 +174,31 @@ Frases Agile
                                        value="{{ old('prod_stock_real', $producto?->prod_stock_real) }}" min="0"
                                        @if(! $puedeModificarProducto) readonly @endif>
                             </div>
+                            <div class="col-md-4">
+                                <label class="form-label d-block">Flete adicional (comisiones)</label>
+                                <div class="form-check mb-1">
+                                    <input type="hidden" name="comision_flete_adicional" value="0">
+                                    <input type="checkbox"
+                                           class="form-check-input"
+                                           name="comision_flete_adicional"
+                                           id="comision_flete_adicional"
+                                           value="1"
+                                           @checked((bool) old('comision_flete_adicional', $producto->comision_flete_adicional ?? false))
+                                           @if(! $puedeModificarProducto) disabled @endif>
+                                    <label class="form-check-label" for="comision_flete_adicional">
+                                        Descontar flete extra en comisiones
+                                    </label>
+                                </div>
+                                <input type="number" name="flete_adicional_unitario" id="flete_adicional_unitario" min="0" step="1"
+                                       class="form-control form-control-sm @error('flete_adicional_unitario') is-invalid @enderror"
+                                       value="{{ old('flete_adicional_unitario', $producto->flete_adicional_unitario ?? 0) }}"
+                                       placeholder="Monto por unidad (CLP)"
+                                       @if(! $puedeModificarProducto) readonly @endif>
+                                @error('flete_adicional_unitario')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                                @if($puedeModificarProducto)
+                                    <div class="form-text">Por unidad; en comisiones &times; cantidad (adem&aacute;s del flete 1,22/1,30 y DEX).</div>
+                                @endif
+                            </div>
                             @if($puedeEditarSoftland)
                             <div class="col-md-4">
                                 <label class="form-label">C&oacute;d. Softland</label>

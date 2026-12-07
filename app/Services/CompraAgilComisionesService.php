@@ -67,7 +67,7 @@ class CompraAgilComisionesService
     public function listadoPaginado(int $porPagina, array $filtros = []): LengthAwarePaginator
     {
         $paginator = $this->aplicarOrden($this->buildQuery($filtros), $filtros)
-            ->with(['nota.usuarioRel', 'nota.detalle', 'ofertas'])
+            ->with(['nota.usuarioRel', 'nota.detalle.producto', 'ofertas'])
             ->paginate($porPagina)
             ->withQueryString();
 
@@ -88,7 +88,7 @@ class CompraAgilComisionesService
     public function cursorDetalle(array $filtros = [], int $bloque = 500, array $relacionesExtra = []): LazyCollection
     {
         return $this->aplicarOrden($this->buildQuery($filtros), $filtros)
-            ->with(['nota.usuarioRel', 'nota.detalle', 'ofertas', ...$relacionesExtra])
+            ->with(['nota.usuarioRel', 'nota.detalle.producto', 'ofertas', ...$relacionesExtra])
             ->lazy($bloque)
             ->map(fn(NotaMpSeguimiento $seg) => $this->enriquecerFila($seg));
     }
@@ -173,8 +173,11 @@ class CompraAgilComisionesService
                 'Costo',
                 'Venta',
                 'Venta 1.2',
+                'Flete DEX',
+                'Flete maestro',
                 'Utilidad',
-                '20% Comisión',
+                'Comisión',
+                '% comisión',
                 'Pago',
                 'A pagar',
             ]);
@@ -197,8 +200,11 @@ class CompraAgilComisionesService
                     $fila->costo,
                     $fila->venta,
                     $fila->venta_12,
+                    $fila->flete_dex,
+                    $fila->flete_maestro,
                     $fila->utilidad,
                     $fila->comision_20,
+                    $fila->comision_pct_label,
                     $fila->pago,
                     $fila->a_pagar,
                 ]);
@@ -246,6 +252,11 @@ class CompraAgilComisionesService
                 'Precio unitario',
                 'Cantidad',
                 'Total',
+                'Excluido',
+                'Flete DEX unit.',
+                'Flete DEX total',
+                'Flete maestro unit.',
+                'Flete maestro total',
             ]);
 
             $ganadas = $this->cursorDetalle($filtros, 500, ['nota.detalle.producto'])->filter(fn(object $fila) => $fila->es_ganada);
@@ -268,13 +279,16 @@ class CompraAgilComisionesService
                 $lineas = ($fila->seguimiento->nota?->detalle ?? collect())->sortBy('orden');
 
                 if ($lineas->isEmpty()) {
-                    $this->escribirFilaCsvExcel($out, array_merge($cabecera, array_fill(0, 11, '')));
+                    $this->escribirFilaCsvExcel($out, array_merge($cabecera, array_fill(0, 16, '')));
 
                     continue;
                 }
 
                 foreach ($lineas as $linea) {
-                    $this->escribirFilaCsvExcel($out, array_merge($cabecera, $this->columnasLineaProducto($linea)));
+                    $this->escribirFilaCsvExcel($out, array_merge(
+                        $cabecera,
+                        $this->columnasLineaProducto($linea, (float) $fila->factor),
+                    ));
                 }
             }
 
@@ -290,7 +304,7 @@ class CompraAgilComisionesService
      *
      * @return list<string|int>
      */
-    private function columnasLineaProducto(NotaDetalle $linea): array
+    private function columnasLineaProducto(NotaDetalle $linea, float $factor = 1.22): array
     {
         $producto = $linea->relationLoaded('producto') ? $linea->producto : null;
         if ($producto === null && $linea->codigoProducto() !== '') {
@@ -306,6 +320,7 @@ class CompraAgilComisionesService
 
         $cantidad = (int) $linea->cantidad;
         $precioUnitario = (int) $linea->prod_valor;
+        $montos = $this->montosLineaComision($linea, $producto, $factor);
 
         return [
             ProductCodeNormalizer::normalize($linea->prod_item),
@@ -319,6 +334,11 @@ class CompraAgilComisionesService
             $precioUnitario,
             $cantidad,
             $precioUnitario * $cantidad,
+            ! empty($linea->excluir_comision) ? 'Sí' : 'No',
+            $montos['dex_unitario'],
+            $montos['flete_dex'],
+            $montos['flete_maestro_unitario'],
+            $montos['flete_maestro'],
         ];
     }
 
@@ -343,7 +363,7 @@ class CompraAgilComisionesService
                 'Venta',
                 'Venta 1.2',
                 'Utilidad',
-                '20% Comisión',
+                'Comisión',
                 'Pago',
                 'A pagar',
             ];
@@ -629,9 +649,41 @@ class CompraAgilComisionesService
      * - seguimiento cerrada con oferta proveedor seleccionado de esta instancia.
      * No exige código de orden de compra (el reporte de productos tampoco).
      */
-    private function esGanadaParaComision(NotaMpSeguimiento $seg): bool
+    public function esGanadaParaComision(NotaMpSeguimiento $seg): bool
     {
         return $this->esProveedorPropioParaComision($seg);
+    }
+
+    /** Nota aceptada o ganada (mismo criterio de comisión). */
+    public function notaPermiteMarcarSinComision(?Nota $nota): bool
+    {
+        if ($nota === null) {
+            return false;
+        }
+
+        if ($nota->estaAceptada()) {
+            return true;
+        }
+
+        $seg = $nota->relationLoaded('mpSeguimiento')
+            ? $nota->mpSeguimiento
+            : $nota->mpSeguimiento()->first();
+
+        if (! $seg instanceof NotaMpSeguimiento) {
+            return false;
+        }
+
+        if (! $seg->relationLoaded('ofertas') && $seg->exists) {
+            $seg->load('ofertas');
+        }
+
+        if ($nota->relationLoaded('mpSeguimiento')) {
+            // ok
+        } else {
+            $seg->setRelation('nota', $nota);
+        }
+
+        return $this->esGanadaParaComision($seg);
     }
 
     /**
@@ -846,7 +898,6 @@ class CompraAgilComisionesService
     private function enriquecerFila(NotaMpSeguimiento $seg): object
     {
         $nota = $seg->nota;
-        $costo = $this->costoNota($nota?->detalle ?? collect());
         $factor = round((float) ($nota->factor_precio_venta ?? config('cotiz.factor_precio_venta', 1.22)), 2);
         if ($factor <= 0) {
             $factor = round((float) config('cotiz.factor_precio_venta', 1.22), 2);
@@ -855,18 +906,23 @@ class CompraAgilComisionesService
         $esGanada = $this->esGanadaParaComision($seg);
         $estadoParticipacion = $this->estadoParticipacionMp($seg);
         $participoMp = $estadoParticipacion === self::PARTICIPACION_SI;
-        $factorBase = $this->factorComisionBase();
-        // Montos de venta/costo solo en ganadas (mismo universo que productos proveedor seleccionado).
-        $costoBruto = $costo;
-        $ventaBruta = $this->ventaNota($nota?->detalle ?? collect());
-        $costo = $esGanada ? $costoBruto : 0;
-        $venta = $esGanada ? $ventaBruta : 0;
-        // Venta 1.2: solo referencial (costo × factor_base); no alimenta comisión.
-        $venta12 = $esGanada ? (int) round($costoBruto * $factorBase) : 0;
-        $utilidad = $esGanada ? ($venta - $costo) : 0;
-        $comision = $esGanada ? (int) round($utilidad * $this->porcentajeComision()) : 0;
-        // Pago del parámetro solo si esta empresa cotizó en MP; si no o aún sin listado, $0.
+
+        $usuarioRel = $nota?->usuarioRel;
+        $pctCustom = $usuarioRel?->comisionPorcentajeCustom();
+        $montos = $esGanada
+            ? $this->montosNotaComision($nota?->detalle ?? collect(), $factor, $pctCustom)
+            : [
+                'venta' => 0,
+                'costo' => 0,
+                'venta_12' => 0,
+                'flete_dex' => 0,
+                'flete_maestro' => 0,
+                'utilidad' => 0,
+                'comision' => 0,
+            ];
+
         $pago = $participoMp ? $this->pagoPorCotizacion() : 0;
+        $comision = (int) $montos['comision'];
 
         $ejecutivoUsername = trim((string) ($nota->usuario ?? ''));
         $ejecutivo = trim((string) ($nota->usuarioRel?->fullName() ?: $ejecutivoUsername));
@@ -874,6 +930,10 @@ class CompraAgilComisionesService
         if ($ordenCompra === '—') {
             $ordenCompra = '';
         }
+
+        $pctLabel = $pctCustom !== null
+            ? number_format($pctCustom, 2, ',', '').'% venta 1.2'
+            : number_format($this->porcentajeComision() * 100, 0, ',', '').'% utilidad';
 
         $fila = (object) [
             'nronota' => $seg->nronota,
@@ -896,11 +956,14 @@ class CompraAgilComisionesService
             'region_nombre' => $this->regionNombreNota($nota),
             'zona_resumen' => $this->zonaResumenNota($nota, $factor),
             'factor' => $factor,
-            'costo' => $costo,
-            'venta' => $venta,
-            'venta_12' => $venta12,
-            'utilidad' => $utilidad,
+            'costo' => (int) $montos['costo'],
+            'venta' => (int) $montos['venta'],
+            'venta_12' => (int) $montos['venta_12'],
+            'flete_dex' => (int) $montos['flete_dex'],
+            'flete_maestro' => (int) $montos['flete_maestro'],
+            'utilidad' => (int) $montos['utilidad'],
             'comision_20' => $comision,
+            'comision_pct_label' => $pctLabel,
             'pago' => $pago,
             'a_pagar' => $comision + $pago,
             'seguimiento' => $seg,
@@ -926,25 +989,136 @@ class CompraAgilComisionesService
     }
 
     /**
+     * Totales de comisión de la nota (solo líneas no excluidas).
+     *
+     * @param  Collection<int, NotaDetalle>|\Illuminate\Database\Eloquent\Collection<int, NotaDetalle>  $detalle
+     * @return array{venta:int,costo:int,venta_12:int,flete_dex:int,flete_maestro:int,utilidad:int,comision:int}
+     */
+    private function montosNotaComision($detalle, float $factor, ?float $pctCustom): array
+    {
+        $venta = 0;
+        $costo = 0;
+        $venta12 = 0;
+        $fleteDex = 0;
+        $fleteMaestro = 0;
+        $utilidad = 0;
+
+        foreach ($this->lineasDetalleParaMontos($detalle) as $linea) {
+            $producto = $linea->relationLoaded('producto') ? $linea->producto : null;
+            $m = $this->montosLineaComision($linea, $producto, $factor);
+            if ($m['excluida']) {
+                continue;
+            }
+            $venta += $m['venta'];
+            $costo += $m['costo'];
+            $venta12 += $m['venta_12'];
+            $fleteDex += $m['flete_dex'];
+            $fleteMaestro += $m['flete_maestro'];
+            $utilidad += $m['utilidad'];
+        }
+
+        if ($pctCustom !== null) {
+            $comision = (int) round($venta12 * ($pctCustom / 100));
+        } else {
+            $comision = (int) round($utilidad * $this->porcentajeComision());
+        }
+
+        return [
+            'venta' => $venta,
+            'costo' => $costo,
+            'venta_12' => $venta12,
+            'flete_dex' => $fleteDex,
+            'flete_maestro' => $fleteMaestro,
+            'utilidad' => $utilidad,
+            'comision' => $comision,
+        ];
+    }
+
+    /**
+     * Cálculo por línea: venta sin DEX ÷ factor → × 1.2; resta flete maestro de utilidad.
+     *
+     * @return array{
+     *   excluida:bool,
+     *   venta:int,
+     *   costo:int,
+     *   venta_12:int,
+     *   dex_unitario:int,
+     *   flete_dex:int,
+     *   flete_maestro_unitario:int,
+     *   flete_maestro:int,
+     *   utilidad:int
+     * }
+     */
+    private function montosLineaComision(NotaDetalle $linea, mixed $producto, float $factor): array
+    {
+        $cantidad = max(0, (int) $linea->cantidad);
+        $unitario = (int) $linea->prod_valor;
+        $dexUnit = max(0, (int) ($linea->envio_dex_unitario ?? 0));
+        $fleteMaestroUnit = 0;
+        if ($producto && filter_var($producto->comision_flete_adicional ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            $fleteMaestroUnit = max(0, (int) ($producto->flete_adicional_unitario ?? 0));
+        }
+
+        $excluida = filter_var($linea->excluir_comision ?? false, FILTER_VALIDATE_BOOLEAN);
+        $ventaBruta = $unitario * $cantidad;
+        $fleteDex = $dexUnit * $cantidad;
+        $fleteMaestro = $fleteMaestroUnit * $cantidad;
+
+        if ($excluida || $cantidad <= 0) {
+            return [
+                'excluida' => true,
+                'venta' => $ventaBruta,
+                'costo' => 0,
+                'venta_12' => 0,
+                'dex_unitario' => $dexUnit,
+                'flete_dex' => $fleteDex,
+                'flete_maestro_unitario' => $fleteMaestroUnit,
+                'flete_maestro' => $fleteMaestro,
+                'utilidad' => 0,
+            ];
+        }
+
+        $factorSafe = $factor > 0 ? $factor : 1.22;
+        $factorBase = $this->factorComisionBase();
+        // Precio sin DEX embebido; luego se saca el flete del factor (1.22/1.30 → 1.2).
+        $ventaSinDex = max(0, ($unitario - $dexUnit) * $cantidad);
+        $costo = (int) round($ventaSinDex / $factorSafe);
+        $venta12 = (int) round($costo * $factorBase);
+        $utilidad = max(0, $venta12 - $costo - $fleteMaestro);
+
+        return [
+            'excluida' => false,
+            'venta' => $ventaBruta,
+            'costo' => $costo,
+            'venta_12' => $venta12,
+            'dex_unitario' => $dexUnit,
+            'flete_dex' => $fleteDex,
+            'flete_maestro_unitario' => $fleteMaestroUnit,
+            'flete_maestro' => $fleteMaestro,
+            'utilidad' => $utilidad,
+        ];
+    }
+
+    /**
+     * @deprecated usar montosNotaComision
      * @param  Collection<int, NotaDetalle>|\Illuminate\Database\Eloquent\Collection<int, NotaDetalle>  $detalle
      */
     private function costoNota($detalle): int
     {
-        return (int) $this->lineasDetalleParaMontos($detalle)->sum(
-            fn(NotaDetalle $linea) => (int) $linea->prod_valor_costo * (int) $linea->cantidad
-        );
+        $factor = round((float) config('cotiz.factor_precio_venta', 1.22), 2);
+
+        return $this->montosNotaComision($detalle, $factor, null)['costo'];
     }
 
     /**
-     * Monto de venta de la nota (igual al reporte de productos): Σ prod_valor × cantidad.
-     *
+     * @deprecated usar montosNotaComision
      * @param  Collection<int, NotaDetalle>|\Illuminate\Database\Eloquent\Collection<int, NotaDetalle>  $detalle
      */
     private function ventaNota($detalle): int
     {
-        return (int) $this->lineasDetalleParaMontos($detalle)->sum(
-            fn(NotaDetalle $linea) => (int) $linea->prod_valor * (int) $linea->cantidad
-        );
+        return (int) $this->lineasDetalleParaMontos($detalle)
+            ->reject(fn (NotaDetalle $linea) => filter_var($linea->excluir_comision ?? false, FILTER_VALIDATE_BOOLEAN))
+            ->sum(fn (NotaDetalle $linea) => (int) $linea->prod_valor * (int) $linea->cantidad);
     }
 
     private function regionNombreNota(?Nota $nota): string

@@ -19,61 +19,90 @@ class CompraAgilComisionesServiceTest extends TestCase
     }
 
     #[Test]
-    public function calculo_comision_usa_venta_real_menos_costo(): void
+    public function calculo_comision_usa_venta_div_factor_por_1_2(): void
     {
-        $costo = 1_000_000;
-        // Venta = Σ prod_valor × cantidad (igual reporte productos), no costo × factor.
-        $venta = 1_300_000;
+        // Ejemplo John: venta 122, factor 1.22 → costo 100 → venta 1.2 = 120 → utilidad 20 → 20% = 4.
+        $venta = 122;
+        $factor = 1.22;
         $factorBase = 1.2;
         $pct = 0.20;
         $pago = 10000;
 
+        $costo = (int) round($venta / $factor);
         $venta12 = (int) round($costo * $factorBase);
-        $utilidad = $venta - $costo;
+        $utilidad = $venta12 - $costo;
         $comision = (int) round($utilidad * $pct);
         $aPagar = $comision + $pago;
 
-        $this->assertSame(1_300_000, $venta);
-        $this->assertSame(1_200_000, $venta12);
-        $this->assertSame(300_000, $utilidad);
-        $this->assertSame(60_000, $comision);
-        $this->assertSame(70_000, $aPagar);
+        $this->assertSame(100, $costo);
+        $this->assertSame(120, $venta12);
+        $this->assertSame(20, $utilidad);
+        $this->assertSame(4, $comision);
+        $this->assertSame(10004, $aPagar);
     }
 
     #[Test]
-    public function venta_nota_suma_prod_valor_por_cantidad(): void
+    public function montos_nota_por_linea_con_factor(): void
     {
         $service = app(CompraAgilComisionesService::class);
         $ref = new \ReflectionClass($service);
-        $ventaNota = $ref->getMethod('ventaNota');
-        $ventaNota->setAccessible(true);
-        $costoNota = $ref->getMethod('costoNota');
-        $costoNota->setAccessible(true);
+        $montosNota = $ref->getMethod('montosNotaComision');
+        $montosNota->setAccessible(true);
 
         $lineas = collect([
             new \App\Models\NotaDetalle([
                 'prod_item' => 'PROD1',
-                'prod_valor' => 1000,
-                'prod_valor_costo' => 800,
-                'cantidad' => 2,
+                'prod_valor' => 122,
+                'prod_valor_costo' => 100,
+                'cantidad' => 1,
+                'excluir_comision' => false,
+                'envio_dex_unitario' => 0,
             ]),
             new \App\Models\NotaDetalle([
                 'prod_item' => 'PROD2',
-                'prod_valor' => 500,
-                'prod_valor_costo' => 400,
-                'cantidad' => 3,
+                'prod_valor' => 122,
+                'cantidad' => 1,
+                'excluir_comision' => true,
+                'envio_dex_unitario' => 0,
             ]),
-            // Sin código producto: no suma (igual que productos proveedor seleccionado).
             new \App\Models\NotaDetalle([
                 'prod_item' => '',
                 'prod_valor' => 9999,
-                'prod_valor_costo' => 9999,
                 'cantidad' => 1,
             ]),
         ]);
 
-        $this->assertSame(3500, $ventaNota->invoke($service, $lineas));
-        $this->assertSame(2800, $costoNota->invoke($service, $lineas));
+        $montos = $montosNota->invoke($service, $lineas, 1.22, null);
+
+        $this->assertSame(122, $montos['venta']);
+        $this->assertSame(100, $montos['costo']);
+        $this->assertSame(120, $montos['venta_12']);
+        $this->assertSame(20, $montos['utilidad']);
+        $this->assertSame(4, $montos['comision']);
+    }
+
+    #[Test]
+    public function porcentaje_custom_usa_venta_12(): void
+    {
+        $service = app(CompraAgilComisionesService::class);
+        $ref = new \ReflectionClass($service);
+        $montosNota = $ref->getMethod('montosNotaComision');
+        $montosNota->setAccessible(true);
+
+        $lineas = collect([
+            new \App\Models\NotaDetalle([
+                'prod_item' => 'PROD1',
+                'prod_valor' => 122,
+                'cantidad' => 1,
+                'excluir_comision' => false,
+                'envio_dex_unitario' => 0,
+            ]),
+        ]);
+
+        $montos = $montosNota->invoke($service, $lineas, 1.22, 14.0);
+
+        $this->assertSame(120, $montos['venta_12']);
+        $this->assertSame((int) round(120 * 0.14), $montos['comision']);
     }
 
     #[Test]
@@ -428,11 +457,13 @@ class CompraAgilComisionesServiceTest extends TestCase
         };
 
         $ganada = $enriquecer->invoke($service, $armar('76.111.111-1', 'cerrada', true));
+        // Venta 2000 ÷ 1.3 → costo 1538; × 1.2 → 1846; utilidad 308; 20% → 62.
         $this->assertTrue($ganada->es_ganada);
         $this->assertSame(2000, $ganada->venta);
-        $this->assertSame(1000, $ganada->costo);
-        $this->assertSame(1000, $ganada->utilidad);
-        $this->assertSame(200, $ganada->comision_20);
+        $this->assertSame(1538, $ganada->costo);
+        $this->assertSame(1846, $ganada->venta_12);
+        $this->assertSame(308, $ganada->utilidad);
+        $this->assertSame(62, $ganada->comision_20);
 
         // RUT propio sin oferta seleccionada: no es ganada (igual productos).
         $soloRut = $enriquecer->invoke($service, $armar('76.111.111-1'));

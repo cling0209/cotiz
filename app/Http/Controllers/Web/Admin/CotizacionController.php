@@ -7,6 +7,7 @@ use App\Models\Maeprod;
 use App\Models\Nota;
 use App\Models\NotaDetalle;
 use App\Models\User;
+use App\Services\CompraAgilComisionesService;
 use App\Services\CompraAgilImportService;
 use App\Services\CompraAgilOportunidadService;
 use App\Services\CotizarIaService;
@@ -46,6 +47,7 @@ class CotizacionController extends Controller
         protected OportunidadVinculoService $oportunidadVinculo,
         protected OrganismoObservacionService $organismoObservacion,
         protected NotaMpResultadosService $notaMpResultados,
+        protected CompraAgilComisionesService $comisionesService,
     ) {}
 
     public function create(Request $request): View|RedirectResponse
@@ -206,7 +208,20 @@ class CotizacionController extends Controller
             'observacionesOrganismo' => $this->organismoObservacion->observacionesParaRut($nota->rutempresa),
             'tieneSeguimientoMp' => $seg !== null,
             'seguimientoEstabaCerrado' => $seguimientoEstabaCerrado,
+            'puedeMarcarSinComision' => $this->puedeMarcarSinComisionEnNota($request, $nota),
         ]);
+    }
+
+    private function puedeMarcarSinComisionEnNota(Request $request, Nota $nota): bool
+    {
+        $user = $request->user();
+        if (! $user || ! $user->canMarcarLineaSinComision()) {
+            return false;
+        }
+
+        $nota->loadMissing(['mpSeguimiento.ofertas']);
+
+        return $this->comisionesService->notaPermiteMarcarSinComision($nota);
     }
 
     /**
@@ -667,13 +682,17 @@ class CotizacionController extends Controller
         $datos = $request->validate($this->reglasLineasLote());
 
         $lineas = $datos['lineas'];
+        $puedeMarcarSinComision = $this->puedeMarcarSinComisionEnNota($request, $nota);
 
-        if ($request->user()->isEjecutivo()) {
-            foreach ($lineas as &$linea) {
+        foreach ($lineas as &$linea) {
+            if ($request->user()->isEjecutivo()) {
                 unset($linea['prod_item_softland']);
             }
-            unset($linea);
+            if (! $puedeMarcarSinComision) {
+                unset($linea['excluir_comision']);
+            }
         }
+        unset($linea);
 
         try {
             $resultado = $this->detalleService->guardarLineas(
@@ -817,6 +836,8 @@ class CotizacionController extends Controller
                     'isLast' => $idx === $totalLineas - 1,
                     'totalLineas' => $totalLineas,
                     'mostrarSoftland' => $request->user()->isSuperAdmin(),
+                    'puedeMarcarSinComision' => $this->puedeMarcarSinComisionEnNota($request, $nota),
+                    'desdeAdjudicadas' => false,
                 ])->render(),
                 'delete_form_html' => view('admin.cotizaciones.partials.linea-detalle-delete-form', [
                     'nota' => $nota,
@@ -1791,6 +1812,8 @@ class CotizacionController extends Controller
             'lineas.*.prod_descripcion_maestro' => ['nullable', 'string', 'max:500'],
             'lineas.*.observacion' => ['nullable', 'string'],
             'lineas.*.observacion_cliente' => ['nullable', 'string'],
+            'lineas.*.excluir_comision' => ['nullable', 'boolean'],
+            'lineas.*.envio_dex_unitario' => ['nullable', 'integer', 'min:0'],
         ];
     }
 
@@ -1926,6 +1949,7 @@ class CotizacionController extends Controller
     {
         return $request->user()->isSuperAdmin();
     }
+
 
     /**
      * @param  array<string, mixed>  $datos

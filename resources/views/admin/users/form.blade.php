@@ -90,6 +90,23 @@
                         </div>
 
                         <div class="mb-3">
+                            <label class="form-label" for="comision_porcentaje">% comisi&oacute;n (opcional)</label>
+                            <input type="number"
+                                   name="comision_porcentaje"
+                                   id="comision_porcentaje"
+                                   class="form-control form-control-sm @error('comision_porcentaje') is-invalid @enderror"
+                                   value="{{ old('comision_porcentaje', $usuario?->comision_porcentaje) }}"
+                                   min="0"
+                                   max="100"
+                                   step="0.01"
+                                   placeholder="Vac&iacute;o = 20% sobre utilidad">
+                            @error('comision_porcentaje')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            <div class="form-text">
+                                Si est&aacute; vac&iacute;o: 20% sobre utilidad (sin flete). Si indica un valor (ej. 14): ese % sobre la venta 1,2 (sin flete).
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
                             @if(! $esNuevo && $usuario && $usuario->id === auth()->id())
                                 <input type="hidden" name="activo" value="1">
                                 <div class="form-check">
