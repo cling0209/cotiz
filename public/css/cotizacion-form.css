@@ -95,6 +95,16 @@
     min-width: 1500px;
 }
 
+/* +72px columna Sin comisión (excluir_comision); si no se suma, table-layout:fixed la deja en 0px */
+.cotizacion-ingreso #tabla_detalle.tabla-con-sin-comision {
+    width: 1462px;
+    min-width: 1462px;
+}
+.cotizacion-ingreso #tabla_detalle.tabla-con-softland.tabla-con-sin-comision {
+    width: 1572px;
+    min-width: 1572px;
+}
+
 /* Todos los anchos en px para que no se redistribuyan al estirar. */
 .cotizacion-ingreso #tabla_detalle col.col-linea-drag { width: 28px; }
 .cotizacion-ingreso #tabla_detalle col.col-linea-img { width: 52px; }
@@ -111,7 +121,17 @@
 .cotizacion-ingreso #tabla_detalle col.col-linea-cantidad { width: 52px; }
 .cotizacion-ingreso #tabla_detalle col.col-linea-total { width: 52px; }
 .cotizacion-ingreso #tabla_detalle col.col-linea-orden { width: 88px; }
+.cotizacion-ingreso #tabla_detalle col.col-linea-sin-comision { width: 72px; }
 .cotizacion-ingreso #tabla_detalle col.col-linea-eliminar { width: 88px; }
+
+.cotizacion-ingreso #tabla_detalle th.linea-sin-comision-col,
+.cotizacion-ingreso #tabla_detalle td.linea-sin-comision-cell {
+    text-align: center;
+    white-space: normal;
+    vertical-align: middle;
+    font-size: 10px;
+    line-height: 1.15;
+}
 
 .cotizacion-ingreso #tabla_detalle .linea-img-col,
 .cotizacion-ingreso #tabla_detalle .linea-imagen-cell {

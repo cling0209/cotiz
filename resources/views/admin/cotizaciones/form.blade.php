@@ -3,7 +3,7 @@
 @section('title', ($desdeAdjudicadas ?? false) ? 'Cotizaciones adjudicadas' : (($esBorrador ?? false) ? 'Nueva cotización' : 'Cotización '.$nota->nronota))
 
 @push('head')
-<link href="{{ asset('css/cotizacion-form.css') }}?v=adjunto-pdf-3" rel="stylesheet">
+<link href="{{ asset('css/cotizacion-form.css') }}?v=sin-comision-1" rel="stylesheet">
 @endpush
 
 @section('content')
@@ -447,7 +447,7 @@
         @endunless
 
         <div id="notaventa-tabla-detalle-wrap" data-max-orden="{{ $lineas->count() }}">
-            <table id="tabla_detalle" class="table table-sm @if($mostrarSoftland) tabla-con-softland @endif">
+            <table id="tabla_detalle" class="table table-sm @if($mostrarSoftland) tabla-con-softland @endif @if($puedeMarcarSinComision) tabla-con-sin-comision @endif">
                 <colgroup>
                     <col class="col-linea-drag">
                     <col class="col-linea-img">
