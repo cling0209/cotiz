@@ -7,6 +7,7 @@ use App\Services\NotaDetalleService;
 use App\Services\NotaMpResultadosService;
 use App\Services\NotaService;
 use App\Services\ProductosGanadosNotaSoftlandService;
+use App\Support\SoftlandProductoImportLine;
 use Tests\TestCase;
 
 class ProductosGanadosNotaSoftlandServiceTest extends TestCase
@@ -42,6 +43,26 @@ class ProductosGanadosNotaSoftlandServiceTest extends TestCase
             'Compras en Romulo Vendidas en Reicol NOV-2026',
             $service->descripcionParaPeriodo('NOV-2026')
         );
+    }
+
+    public function test_precio_resma03_ejemplo_john(): void
+    {
+        $service = $this->makeService();
+
+        // (4.217.658 × 1.05) / 1191 ≈ 3718.34 → 3718; c/IVA = round(3718 × 1.19) = 4424
+        $this->assertSame(3718, $service->precioUnitario(4217658, 1191, 1.05));
+        $this->assertSame(4424, (int) round(3718 * 1.19));
+    }
+
+    public function test_linea_alta_productos_softland_incluye_codigo_y_precios(): void
+    {
+        $linea = SoftlandProductoImportLine::build('RESMA03', 'RESMA PAPEL', 3718, 4424);
+        $columnas = str_getcsv($linea, ';', '"', '\\');
+
+        $this->assertSame('RESMA03', $columnas[0]);
+        $this->assertSame('RESMA PAPEL', $columnas[1]);
+        $this->assertSame('3718', $columnas[17]);
+        $this->assertSame('4424', $columnas[20]);
     }
 
     public function test_fila_softland_transferencia_usa_config_y_popup(): void

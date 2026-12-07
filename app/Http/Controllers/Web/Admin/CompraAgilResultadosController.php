@@ -543,6 +543,36 @@ class CompraAgilResultadosController extends Controller
         ]);
     }
 
+    public function productosGanadosGenerarAltaSoftland(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'fecha_desde' => ['required', 'date'],
+            'fecha_hasta' => ['required', 'date'],
+            'ganador' => ['nullable', 'string', 'max:20'],
+            'tipo_fecha' => ['nullable', 'string', 'max:20'],
+            'factor' => ['required'],
+        ]);
+
+        $filtros = $this->filtrosProductosGanados($request);
+        $filtros['factor'] = $validated['factor'];
+
+        try {
+            $jobId = $this->reporteExports->encolar(
+                CompraAgilReporteExportService::TYPE_PRODUCTOS_GANADOS_ALTA_SOFTLAND,
+                (int) $request->user()->id,
+                $filtros,
+            );
+        } catch (\Throwable $e) {
+            return response()->json(['error' => $e->getMessage()], 422);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'job_id' => $jobId,
+            'estado' => $this->reporteExports->estadoParaPoll($jobId, (int) $request->user()->id),
+        ]);
+    }
+
     public function matchAgileMaestroGenerar(Request $request): JsonResponse
     {
         try {

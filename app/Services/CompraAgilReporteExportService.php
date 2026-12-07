@@ -16,6 +16,8 @@ class CompraAgilReporteExportService
 
     public const TYPE_PRODUCTOS_GANADOS_NOTA_SOFTLAND = 'productos_ganados_nota_softland';
 
+    public const TYPE_PRODUCTOS_GANADOS_ALTA_SOFTLAND = 'productos_ganados_alta_softland';
+
     public const TYPE_MATCH_AGILE_MAESTRO = 'match_agile_maestro';
 
     public const STATUS_QUEUED = 'queued';
@@ -139,6 +141,8 @@ class CompraAgilReporteExportService
                 $rowCount = $this->generarCsvProductosGanadosDetalle($jobId, $path, $filtros);
             } elseif ($type === self::TYPE_PRODUCTOS_GANADOS_NOTA_SOFTLAND) {
                 $rowCount = $this->generarTxtNotaSoftland($jobId, $path, $filtros);
+            } elseif ($type === self::TYPE_PRODUCTOS_GANADOS_ALTA_SOFTLAND) {
+                $rowCount = $this->generarTxtAltaProductosSoftland($jobId, $path, $filtros);
             } elseif ($type === self::TYPE_MATCH_AGILE_MAESTRO) {
                 $rowCount = $this->generarCsvMatchAgileMaestro($jobId, $path, $filtros);
             } else {
@@ -485,12 +489,39 @@ class CompraAgilReporteExportService
         return $lineas;
     }
 
+    /**
+     * @param  array<string, mixed>  $filtros
+     */
+    private function generarTxtAltaProductosSoftland(string $jobId, string $path, array $filtros): int
+    {
+        $this->patch($jobId, [
+            'percent' => 40,
+            'detail' => 'Armando alta Softland de productos…',
+        ]);
+
+        $lineas = $this->notaSoftlandProductos->escribirArchivoAltaProductos(
+            $path,
+            $filtros,
+            $filtros['factor'] ?? null,
+        );
+
+        $this->patch($jobId, [
+            'percent' => 95,
+            'detail' => $lineas > 0
+                ? sprintf('Escribiendo TXT productos (%s líneas)…', number_format($lineas, 0, '', '.'))
+                : 'Sin líneas exportables…',
+        ]);
+
+        return $lineas;
+    }
+
     private function validarFiltrosProductosGanados(string $type, array $filtros): void
     {
         if (! in_array($type, [
             self::TYPE_PRODUCTOS_GANADOS,
             self::TYPE_PRODUCTOS_GANADOS_DETALLE,
             self::TYPE_PRODUCTOS_GANADOS_NOTA_SOFTLAND,
+            self::TYPE_PRODUCTOS_GANADOS_ALTA_SOFTLAND,
         ], true)) {
             return;
         }
@@ -509,6 +540,12 @@ class CompraAgilReporteExportService
             if ($numero === '' || ! preg_match('/^\d{1,20}$/', $numero)) {
                 throw new RuntimeException('Ingrese un número de nota Softland válido (solo dígitos).');
             }
+            if (! array_key_exists('factor', $filtros) || trim((string) $filtros['factor']) === '') {
+                throw new RuntimeException('Ingrese el factor (ej.: 1,05).');
+            }
+        }
+
+        if ($type === self::TYPE_PRODUCTOS_GANADOS_ALTA_SOFTLAND) {
             if (! array_key_exists('factor', $filtros) || trim((string) $filtros['factor']) === '') {
                 throw new RuntimeException('Ingrese el factor (ej.: 1,05).');
             }
@@ -554,6 +591,7 @@ class CompraAgilReporteExportService
             self::TYPE_PRODUCTOS_GANADOS,
             self::TYPE_PRODUCTOS_GANADOS_DETALLE,
             self::TYPE_PRODUCTOS_GANADOS_NOTA_SOFTLAND,
+            self::TYPE_PRODUCTOS_GANADOS_ALTA_SOFTLAND,
             self::TYPE_MATCH_AGILE_MAESTRO,
         ], true)) {
             throw new RuntimeException('Tipo de reporte no soportado.');
@@ -571,6 +609,7 @@ class CompraAgilReporteExportService
             self::TYPE_PRODUCTOS_GANADOS_NOTA_SOFTLAND => 'NOTA_TRANSFERENCIA_'
                 .preg_replace('/\D+/', '', (string) ($filtros['numero_nota'] ?? '0'))
                 .'_'.now()->format('YmdHis').'.TXT',
+            self::TYPE_PRODUCTOS_GANADOS_ALTA_SOFTLAND => 'productos_softland_transferencia_'.now()->format('YmdHis').'.TXT',
             self::TYPE_MATCH_AGILE_MAESTRO => 'match_agile_maestro_'.now()->format('Ymd_His').'.csv',
             default => 'reporte_'.now()->format('Ymd_His').'.csv',
         };

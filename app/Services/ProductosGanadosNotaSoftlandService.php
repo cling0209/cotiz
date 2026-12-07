@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Maeprod;
+use App\Support\SoftlandProductoImportLine;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use RuntimeException;
@@ -68,6 +69,67 @@ class ProductosGanadosNotaSoftlandService
         $resultado = $this->construir($filtros, $numeroNota, $factorInput);
         if (file_put_contents($path, $resultado['contenido']) === false) {
             throw new RuntimeException('No se pudo crear el archivo Softland.');
+        }
+
+        return $resultado['lineas'];
+    }
+
+    /**
+     * TXT de alta/importación de productos Softland (mismo layout que «Descargar sin código Softland»).
+     * Precio neto = (monto × factor) ÷ cantidad; precio c/IVA = redondear(neto × 1.19).
+     *
+     * @param  array<string, mixed>  $filtros
+     * @return array{contenido: string, lineas: int, filename: string}
+     */
+    public function construirAltaProductos(array $filtros, mixed $factorInput): array
+    {
+        $factor = $this->notaService->parseFactorPrecioVenta($factorInput);
+        if ($factor === null) {
+            throw new RuntimeException('El factor debe ser un número positivo con hasta 2 decimales (ej.: 1,05).');
+        }
+
+        $filas = $this->resultados->productosGanadosExportar($filtros);
+        $lineas = collect();
+
+        foreach ($filas as $fila) {
+            $codigoProducto = trim((string) ($fila->codigo_producto ?? ''));
+            if ($codigoProducto === '' || str_starts_with(strtoupper($codigoProducto), 'NOK-')) {
+                continue;
+            }
+
+            $cantidad = (float) ($fila->cantidad_acumulada ?? 0);
+            $monto = (float) ($fila->monto_venta_acumulado ?? 0);
+            $precioNeto = $this->precioUnitario($monto, $cantidad, $factor);
+            if ($precioNeto === null || $precioNeto < 0) {
+                continue;
+            }
+
+            $precioConIva = (int) round($precioNeto * 1.19);
+            $nombre = trim((string) ($fila->nombre_producto ?? ''));
+
+            $lineas->push(SoftlandProductoImportLine::build(
+                $codigoProducto,
+                $nombre !== '' ? $nombre : $codigoProducto,
+                $precioNeto,
+                $precioConIva,
+            ));
+        }
+
+        return [
+            'contenido' => $lineas->implode("\n"),
+            'lineas' => $lineas->count(),
+            'filename' => 'productos_softland_transferencia_'.now()->format('YmdHis').'.TXT',
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filtros
+     */
+    public function escribirArchivoAltaProductos(string $path, array $filtros, mixed $factorInput): int
+    {
+        $resultado = $this->construirAltaProductos($filtros, $factorInput);
+        if (file_put_contents($path, $resultado['contenido']) === false) {
+            throw new RuntimeException('No se pudo crear el archivo Softland de productos.');
         }
 
         return $resultado['lineas'];

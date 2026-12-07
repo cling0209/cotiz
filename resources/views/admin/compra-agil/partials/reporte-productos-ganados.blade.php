@@ -65,6 +65,10 @@
                 <button type="button" class="btn btn-primary btn-sm" id="btn-reporte-pg-generar-nota">
                     <i class="bi bi-receipt"></i> Generar nota
                 </button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-reporte-pg-generar-alta-softland"
+                        title="Mismos productos del resumen; formato TXT de alta Softland (como Descargar sin c&oacute;digo Softland)">
+                    <i class="bi bi-box-seam"></i> Generar productos Softland
+                </button>
             </div>
         </form>
         <p class="small text-muted mb-0 mt-2" id="pg-columnas-desc">
@@ -128,6 +132,36 @@
     </div>
 </div>
 
+<div class="modal fade" id="modal-pg-generar-alta-softland" tabindex="-1" aria-labelledby="modal-pg-generar-alta-softland-title" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="modal-pg-generar-alta-softland-title">Generar productos Softland</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small text-muted mb-3">
+                    Mismos productos del resumen; formato TXT de alta Softland
+                    (igual que &laquo;Descargar sin c&oacute;digo Softland&raquo;).
+                    Precio neto = (monto &times; factor) &divide; cantidad; precio c/IVA = neto &times; 1,19.
+                </p>
+                <div class="mb-0">
+                    <label for="pg-alta-factor" class="form-label">Factor</label>
+                    <input type="text" class="form-control" id="pg-alta-factor" inputmode="decimal" autocomplete="off" maxlength="7" placeholder="Ej: 1,05"
+                           value="{{ number_format((float) config('cotiz.nv_transferencia.factor_default', 1.05), 2, ',', '') }}">
+                </div>
+                <div class="d-none alert alert-danger small py-2 mt-3 mb-0" id="pg-alta-modal-error"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-secondary" id="btn-pg-alta-confirmar">
+                    <i class="bi bi-box-seam"></i> Generar
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 @push('scripts')
 <script>
 (function () {
@@ -135,6 +169,7 @@
     const urls = {
         generar: @json(route('admin.compra-agil.resultados.reportes.productos-ganados.generar')),
         generarNota: @json(route('admin.compra-agil.resultados.reportes.productos-ganados.generar-nota')),
+        generarAltaSoftland: @json(route('admin.compra-agil.resultados.reportes.productos-ganados.generar-alta-softland')),
         estado: @json(route('admin.compra-agil.resultados.reportes.exportaciones.estado', ['jobId' => '__JOB__'])),
     };
 
@@ -235,18 +270,27 @@
                 if (window.CotizRenderKeepAlive) {
                     window.CotizRenderKeepAlive.stop();
                 }
-                const esNota = String(data.filename || '').toUpperCase().endsWith('.TXT');
+                const fname = String(data.filename || '').toUpperCase();
+                const esTxt = fname.endsWith('.TXT');
+                const esAltaProductos = fname.indexOf('PRODUCTOS_SOFTLAND') !== -1;
+                const esNota = esTxt && !esAltaProductos;
                 downloadLink.href = data.download_url;
-                downloadLink.textContent = data.filename || (esNota ? 'Descargar TXT' : 'Descargar CSV');
+                downloadLink.textContent = data.filename || (esTxt ? 'Descargar TXT' : 'Descargar CSV');
                 listo.classList.remove('d-none');
                 if ((data.row_count ?? 0) === 0) {
-                    vacio.textContent = esNota
+                    vacio.textContent = esTxt
                         ? 'No hay productos exportables para los filtros (revise fechas/proveedor o códigos Softland).'
                         : 'No hay productos para los filtros aplicados (seguimiento Cerrada y proveedor seleccionado).';
                     vacio.classList.remove('d-none');
-                    if (listoTexto) listoTexto.textContent = esNota ? 'Nota Softland generada (sin filas):' : 'CSV generado (sin filas):';
+                    if (listoTexto) {
+                        listoTexto.textContent = esAltaProductos
+                            ? 'TXT productos Softland generado (sin filas):'
+                            : (esNota ? 'Nota Softland generada (sin filas):' : 'CSV generado (sin filas):');
+                    }
                 } else if (listoTexto) {
-                    listoTexto.textContent = esNota ? 'Nota Softland lista:' : 'Reporte listo:';
+                    listoTexto.textContent = esAltaProductos
+                        ? 'TXT productos Softland listo:'
+                        : (esNota ? 'Nota Softland lista:' : 'Reporte listo:');
                 }
                 downloadLink.addEventListener('click', function onDownload() {
                     setTimeout(function () {
@@ -348,17 +392,25 @@
     });
 
     const btnGenerarNota = document.getElementById('btn-reporte-pg-generar-nota');
+    const btnGenerarAlta = document.getElementById('btn-reporte-pg-generar-alta-softland');
     const modalNotaEl = document.getElementById('modal-pg-generar-nota');
+    const modalAltaEl = document.getElementById('modal-pg-generar-alta-softland');
     const inputNotaNumero = document.getElementById('pg-nota-numero');
     const inputNotaFactor = document.getElementById('pg-nota-factor');
+    const inputAltaFactor = document.getElementById('pg-alta-factor');
     const btnNotaConfirmar = document.getElementById('btn-pg-nota-confirmar');
+    const btnAltaConfirmar = document.getElementById('btn-pg-alta-confirmar');
     const notaModalError = document.getElementById('pg-nota-modal-error');
+    const altaModalError = document.getElementById('pg-alta-modal-error');
     let modalNota = null;
+    let modalAlta = null;
 
     function setBusy(busy) {
         if (btnGenerar) btnGenerar.disabled = busy;
         if (btnGenerarNota) btnGenerarNota.disabled = busy;
+        if (btnGenerarAlta) btnGenerarAlta.disabled = busy;
         if (btnNotaConfirmar) btnNotaConfirmar.disabled = busy;
+        if (btnAltaConfirmar) btnAltaConfirmar.disabled = busy;
     }
 
     function showNotaModalError(message) {
@@ -367,31 +419,47 @@
         notaModalError.classList.toggle('d-none', !message);
     }
 
-    function hideNotaModal() {
-        if (modalNota) {
-            modalNota.hide();
-        } else if (modalNotaEl) {
-            modalNotaEl.classList.remove('show');
-            modalNotaEl.style.display = 'none';
+    function showAltaModalError(message) {
+        if (!altaModalError) return;
+        altaModalError.textContent = message || '';
+        altaModalError.classList.toggle('d-none', !message);
+    }
+
+    function hideModal(modalInstance, modalEl) {
+        if (modalInstance) {
+            modalInstance.hide();
+        } else if (modalEl) {
+            modalEl.classList.remove('show');
+            modalEl.style.display = 'none';
         }
     }
 
-    btnGenerarNota?.addEventListener('click', function () {
-        if (!form?.fecha_desde.value || !form?.fecha_hasta.value) {
-            showError('Indique fecha desde y hasta antes de generar la nota.');
-            return;
+    function showModal(modalEl, setter) {
+        if (window.bootstrap?.Modal && modalEl) {
+            const instance = bootstrap.Modal.getOrCreateInstance(modalEl);
+            setter(instance);
+            instance.show();
+        } else if (modalEl) {
+            modalEl.classList.add('show');
+            modalEl.style.display = 'block';
         }
+    }
+
+    function asegurarFechas() {
+        if (!form?.fecha_desde.value || !form?.fecha_hasta.value) {
+            showError('Indique fecha desde y hasta antes de generar.');
+            return false;
+        }
+        return true;
+    }
+
+    btnGenerarNota?.addEventListener('click', function () {
+        if (!asegurarFechas()) return;
         showNotaModalError('');
         if (inputNotaNumero && !inputNotaNumero.value) {
             inputNotaNumero.focus();
         }
-        if (window.bootstrap?.Modal && modalNotaEl) {
-            modalNota = bootstrap.Modal.getOrCreateInstance(modalNotaEl);
-            modalNota.show();
-        } else if (modalNotaEl) {
-            modalNotaEl.classList.add('show');
-            modalNotaEl.style.display = 'block';
-        }
+        showModal(modalNotaEl, function (m) { modalNota = m; });
     });
 
     btnNotaConfirmar?.addEventListener('click', async function () {
@@ -410,7 +478,7 @@
             return;
         }
 
-        hideNotaModal();
+        hideModal(modalNota, modalNotaEl);
 
         try {
             await iniciarExportacion(urls.generarNota, {
@@ -423,6 +491,37 @@
             }, 'Generando nota Softland…');
         } catch (err) {
             /* error ya mostrado en la barra del reporte */
+        }
+    });
+
+    btnGenerarAlta?.addEventListener('click', function () {
+        if (!asegurarFechas()) return;
+        showAltaModalError('');
+        showModal(modalAltaEl, function (m) { modalAlta = m; });
+    });
+
+    btnAltaConfirmar?.addEventListener('click', async function () {
+        const factor = String(inputAltaFactor?.value || '').trim();
+        showAltaModalError('');
+
+        if (!factor) {
+            showAltaModalError('Ingrese el factor (ej.: 1,05).');
+            inputAltaFactor?.focus();
+            return;
+        }
+
+        hideModal(modalAlta, modalAltaEl);
+
+        try {
+            await iniciarExportacion(urls.generarAltaSoftland, {
+                fecha_desde: form.fecha_desde.value,
+                fecha_hasta: form.fecha_hasta.value,
+                tipo_fecha: tipoFechaSeleccionado(),
+                ganador: form.ganador.value,
+                factor: factor,
+            }, 'Generando productos Softland…');
+        } catch (err) {
+            /* error ya mostrado */
         }
     });
 })();
