@@ -8,6 +8,7 @@ use App\Services\CompraAgilComisionesService;
 use App\Services\CompraAgilReporteExportService;
 use App\Services\NotaListadoService;
 use App\Services\NotaMpResultadosService;
+use App\Services\ProductosGanadosNotaSoftlandService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -23,6 +24,7 @@ class CompraAgilResultadosController extends Controller
         protected NotaListadoService $notaListado,
         protected CompraAgilReporteExportService $reporteExports,
         protected CompraAgilComisionesService $comisiones,
+        protected ProductosGanadosNotaSoftlandService $notaSoftlandProductos,
     ) {}
 
     public function index(Request $request): View
@@ -487,13 +489,7 @@ class CompraAgilResultadosController extends Controller
 
     public function productosGanadosGenerar(Request $request): JsonResponse
     {
-        $filtros = $request->only(['fecha_desde', 'fecha_hasta', 'ganador', 'tipo_fecha']);
-        if (! $request->has('ganador')) {
-            $filtros['ganador'] = 'todos';
-        }
-        if (! $request->filled('tipo_fecha')) {
-            $filtros['tipo_fecha'] = 'cierre';
-        }
+        $filtros = $this->filtrosProductosGanados($request);
 
         $formato = strtolower(trim((string) $request->input('formato', 'resumen')));
         $type = $formato === 'detalle'
@@ -515,6 +511,30 @@ class CompraAgilResultadosController extends Controller
             'job_id' => $jobId,
             'estado' => $this->reporteExports->estadoParaPoll($jobId, (int) $request->user()->id),
         ]);
+    }
+
+    public function productosGanadosGenerarNota(Request $request): StreamedResponse|JsonResponse
+    {
+        $validated = $request->validate([
+            'fecha_desde' => ['required', 'date'],
+            'fecha_hasta' => ['required', 'date'],
+            'ganador' => ['nullable', 'string', 'max:20'],
+            'tipo_fecha' => ['nullable', 'string', 'max:20'],
+            'numero_nota' => ['required', 'string', 'max:20'],
+            'factor' => ['required'],
+        ]);
+
+        $filtros = $this->filtrosProductosGanados($request);
+
+        try {
+            return $this->notaSoftlandProductos->generarTxt(
+                $filtros,
+                (string) $validated['numero_nota'],
+                $validated['factor'],
+            );
+        } catch (RuntimeException $e) {
+            return response()->json(['error' => $e->getMessage()], 422);
+        }
     }
 
     public function matchAgileMaestroGenerar(Request $request): JsonResponse
@@ -679,6 +699,22 @@ class CompraAgilResultadosController extends Controller
             'seguimiento', 'estado_mp', 'convocatoria',
             'sort', 'dir',
         ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function filtrosProductosGanados(Request $request): array
+    {
+        $filtros = $request->only(['fecha_desde', 'fecha_hasta', 'ganador', 'tipo_fecha']);
+        if (! $request->has('ganador')) {
+            $filtros['ganador'] = 'todos';
+        }
+        if (! $request->filled('tipo_fecha')) {
+            $filtros['tipo_fecha'] = 'cierre';
+        }
+
+        return $filtros;
     }
 
     /**

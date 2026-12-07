@@ -74,6 +74,80 @@ class CotizacionExportService
         return $this->respuestaTexto($contenido, $nombre, 'text/plain; charset=UTF-8');
     }
 
+    /**
+     * Una fila Softland NV con cabecera libre (p. ej. transferencia mensual Reicol).
+     *
+     * @param  array{
+     *   nota_softland: string,
+     *   fecha?: string,
+     *   fecha_entrega?: string,
+     *   orden_compra?: string,
+     *   codigo_cliente: string,
+     *   codigo_vendedor?: string,
+     *   codigo_lista?: string,
+     *   descripcion?: string,
+     *   codigo_contacto?: string,
+     *   nombre_cliente: string,
+     *   codigo_producto: string,
+     *   cantidad: int|float|string,
+     *   precio: int|float|string,
+     *   nombre_producto: string
+     * }  $datos
+     */
+    public function filaSoftlandDesdeDatos(array $datos): string
+    {
+        $fecha = (string) ($datos['fecha'] ?? '');
+        $fechaEntrega = (string) ($datos['fecha_entrega'] ?? '');
+        $numeroOrden = mb_substr(trim((string) ($datos['orden_compra'] ?? '')), 0, self::ORDEN_COMPRA_MAX);
+        $descripcion = trim((string) ($datos['descripcion'] ?? ''));
+        if ($descripcion === '' && $numeroOrden !== '') {
+            $descripcion = $this->descripcionOrdenCompra($numeroOrden);
+        }
+        $descripcion = mb_substr($descripcion, 0, self::DESCRIPCION_NV_MAX);
+        $cliente = mb_substr(trim((string) ($datos['nombre_cliente'] ?? '')), 0, self::CLIENTE_SOFTLAND_MAX);
+        $vendedor = trim((string) ($datos['codigo_vendedor'] ?? '01'));
+        $lista = trim((string) ($datos['codigo_lista'] ?? '01'));
+        $contacto = trim((string) ($datos['codigo_contacto'] ?? '002'));
+        $softland = trim((string) ($datos['codigo_producto'] ?? ''));
+
+        $campos = array_merge(
+            [
+                (string) ($datos['nota_softland'] ?? ''),
+                $this->entreComillas($fecha),
+                $this->entreComillas($fechaEntrega),
+                '',
+                $this->entreComillas($numeroOrden),
+                $this->entreComillas(trim((string) ($datos['codigo_cliente'] ?? ''))),
+                $this->entreComillas($vendedor !== '' ? $vendedor : '01'),
+                '',
+                $this->entreComillas($lista !== '' ? $lista : '01'),
+                $this->entreComillas($descripcion),
+                '',
+                $this->entreComillas($contacto !== '' ? $contacto : '002'),
+                $this->entreComillas($cliente),
+            ],
+            array_fill(0, 22, ''),
+            [
+                $this->entreComillas($softland),
+                '',
+                (string) ($datos['cantidad'] ?? ''),
+                (string) ($datos['precio'] ?? ''),
+            ],
+            array_fill(0, 13, ''),
+            [
+                $this->entreComillas(trim((string) ($datos['nombre_producto'] ?? ''))),
+            ],
+            array_fill(0, 4, ''),
+        );
+
+        return implode(';', $campos);
+    }
+
+    public function respuestaTextoPlano(string $contenido, string $nombre): StreamedResponse
+    {
+        return $this->respuestaTexto($contenido, $nombre, 'text/plain; charset=UTF-8');
+    }
+
     public function respuestaGuiaTxt(Nota $nota): StreamedResponse
     {
         $lineas = $this->lineasParaExport($nota);

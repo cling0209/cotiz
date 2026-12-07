@@ -14,6 +14,25 @@ return [
     'concepto_bodega' => env('COTIZ_CONCEPTO_BODEGA', '26'),
     'codigo_proveedor' => env('COTIZ_CODIGO_PROVEEDOR', '76185139'),
     'factor_precio_venta' => (float) env('COTIZ_FACTOR_PRECIO_VENTA', 1.22),
+    /*
+     * NV Softland mensual (reporte Productos proveedor seleccionado → Generar nota).
+     * Precio unitario = (monto acumulado × factor) ÷ cantidad. Cabecera fija vía config.
+     */
+    'nv_transferencia' => [
+        'codigo_cliente' => env('COTIZ_NV_TRANSFERENCIA_CODIGO_CLIENTE', '76356855'),
+        'nombre_cliente' => env(
+            'COTIZ_NV_TRANSFERENCIA_NOMBRE_CLIENTE',
+            'Comercializadora Reicol SPA'
+        ),
+        'codigo_vendedor' => env('COTIZ_NV_TRANSFERENCIA_CODIGO_VENDEDOR', '98'),
+        'codigo_lista' => env('COTIZ_NV_TRANSFERENCIA_CODIGO_LISTA', '01'),
+        'codigo_contacto' => env('COTIZ_NV_TRANSFERENCIA_CODIGO_CONTACTO', '002'),
+        'descripcion_plantilla' => env(
+            'COTIZ_NV_TRANSFERENCIA_DESCRIPCION',
+            'Compras en Romulo Vendidas en Reicol {periodo}'
+        ),
+        'factor_default' => (float) env('COTIZ_NV_TRANSFERENCIA_FACTOR', 1.05),
+    ],
     // Prefijo fijo del código de cotizaciones internas (no Mercado Público).
     'cotizacion_interna_prefijo' => env('COTIZ_COTIZACION_INTERNA_PREFIJO', 'CM-'),
     // Primer número Softland (archivo TXT del detalle); si ya hay notas mayores, sigue desde el máximo.

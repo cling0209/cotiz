@@ -58,9 +58,12 @@
                     <label class="btn btn-outline-secondary" for="pg-formato-detalle">Detalle</label>
                 </div>
             </div>
-            <div class="col-auto">
+            <div class="col-auto d-flex flex-wrap gap-2">
                 <button type="submit" class="btn btn-success btn-sm" id="btn-reporte-pg-generar">
                     <i class="bi bi-file-earmark-spreadsheet"></i> Generar CSV
+                </button>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-reporte-pg-generar-nota">
+                    <i class="bi bi-receipt"></i> Generar nota
                 </button>
             </div>
         </form>
@@ -92,12 +95,46 @@
     </div>
 </div>
 
+<div class="modal fade" id="modal-pg-generar-nota" tabindex="-1" aria-labelledby="modal-pg-generar-nota-title" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="modal-pg-generar-nota-title">Generar nota Softland</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small text-muted mb-3">
+                    Arma el TXT Softland (una l&iacute;nea por producto del resumen) con el factor indicado.
+                    Cliente, vendedor y descripci&oacute;n salen de la configuraci&oacute;n.
+                </p>
+                <div class="mb-3">
+                    <label for="pg-nota-numero" class="form-label">N&ordm; nota Softland</label>
+                    <input type="text" class="form-control" id="pg-nota-numero" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="Ej: 5229136">
+                </div>
+                <div class="mb-0">
+                    <label for="pg-nota-factor" class="form-label">Factor</label>
+                    <input type="text" class="form-control" id="pg-nota-factor" inputmode="decimal" autocomplete="off" maxlength="7" placeholder="Ej: 1,05"
+                           value="{{ number_format((float) config('cotiz.nv_transferencia.factor_default', 1.05), 2, ',', '') }}">
+                </div>
+                <div class="d-none alert alert-danger small py-2 mt-3 mb-0" id="pg-nota-modal-error"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-primary" id="btn-pg-nota-confirmar">
+                    <i class="bi bi-download"></i> Descargar TXT
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 @push('scripts')
 <script>
 (function () {
     const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
     const urls = {
         generar: @json(route('admin.compra-agil.resultados.reportes.productos-ganados.generar')),
+        generarNota: @json(route('admin.compra-agil.resultados.reportes.productos-ganados.generar-nota')),
         estado: @json(route('admin.compra-agil.resultados.reportes.exportaciones.estado', ['jobId' => '__JOB__'])),
     };
 
@@ -296,6 +333,132 @@
             if (window.CotizRenderKeepAlive) {
                 window.CotizRenderKeepAlive.stop();
             }
+        }
+    });
+
+    const btnGenerarNota = document.getElementById('btn-reporte-pg-generar-nota');
+    const modalNotaEl = document.getElementById('modal-pg-generar-nota');
+    const inputNotaNumero = document.getElementById('pg-nota-numero');
+    const inputNotaFactor = document.getElementById('pg-nota-factor');
+    const btnNotaConfirmar = document.getElementById('btn-pg-nota-confirmar');
+    const notaModalError = document.getElementById('pg-nota-modal-error');
+    let modalNota = null;
+
+    function showNotaModalError(message) {
+        if (!notaModalError) return;
+        notaModalError.textContent = message || '';
+        notaModalError.classList.toggle('d-none', !message);
+    }
+
+    function filenameFromDisposition(header, fallback) {
+        if (!header) return fallback;
+        const utf = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(header);
+        if (utf && utf[1]) {
+            try {
+                return decodeURIComponent(utf[1].trim().replace(/["']/g, ''));
+            } catch (e) { /* ignore */ }
+        }
+        const plain = /filename\s*=\s*("?)([^";]+)\1/i.exec(header);
+        if (plain && plain[2]) {
+            return plain[2].trim();
+        }
+        return fallback;
+    }
+
+    btnGenerarNota?.addEventListener('click', function () {
+        if (!form?.fecha_desde.value || !form?.fecha_hasta.value) {
+            showError('Indique fecha desde y hasta antes de generar la nota.');
+            return;
+        }
+        showNotaModalError('');
+        if (inputNotaNumero && !inputNotaNumero.value) {
+            inputNotaNumero.focus();
+        }
+        if (window.bootstrap?.Modal && modalNotaEl) {
+            modalNota = bootstrap.Modal.getOrCreateInstance(modalNotaEl);
+            modalNota.show();
+        } else if (modalNotaEl) {
+            modalNotaEl.classList.add('show');
+            modalNotaEl.style.display = 'block';
+        }
+    });
+
+    btnNotaConfirmar?.addEventListener('click', async function () {
+        const numero = String(inputNotaNumero?.value || '').trim();
+        const factor = String(inputNotaFactor?.value || '').trim();
+        showNotaModalError('');
+
+        if (!/^\d{1,20}$/.test(numero)) {
+            showNotaModalError('Ingrese un número de nota Softland válido (solo dígitos).');
+            inputNotaNumero?.focus();
+            return;
+        }
+        if (!factor) {
+            showNotaModalError('Ingrese el factor (ej.: 1,05).');
+            inputNotaFactor?.focus();
+            return;
+        }
+
+        btnNotaConfirmar.disabled = true;
+        clearFeedback();
+
+        try {
+            const res = await fetch(urls.generarNota, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json, text/plain',
+                    'X-CSRF-TOKEN': csrf,
+                },
+                body: JSON.stringify({
+                    fecha_desde: form.fecha_desde.value,
+                    fecha_hasta: form.fecha_hasta.value,
+                    tipo_fecha: tipoFechaSeleccionado(),
+                    ganador: form.ganador.value,
+                    numero_nota: numero,
+                    factor: factor,
+                }),
+            });
+
+            const contentType = (res.headers.get('content-type') || '').toLowerCase();
+            if (!res.ok) {
+                let message = 'No se pudo generar la nota Softland.';
+                if (contentType.includes('application/json')) {
+                    const data = await res.json().catch(() => ({}));
+                    message = data.error || (data.message || message);
+                    if (data.errors) {
+                        const first = Object.values(data.errors).flat()[0];
+                        if (first) message = first;
+                    }
+                }
+                throw new Error(message);
+            }
+
+            const blob = await res.blob();
+            const filename = filenameFromDisposition(
+                res.headers.get('content-disposition'),
+                'NOTA_TRANSFERENCIA_' + numero + '.TXT'
+            );
+            const objectUrl = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = objectUrl;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(function () { URL.revokeObjectURL(objectUrl); }, 2000);
+
+            if (modalNota) {
+                modalNota.hide();
+            } else if (modalNotaEl) {
+                modalNotaEl.classList.remove('show');
+                modalNotaEl.style.display = 'none';
+            }
+        } catch (err) {
+            showNotaModalError(err.message || 'Error al generar la nota.');
+        } finally {
+            btnNotaConfirmar.disabled = false;
         }
     });
 })();
