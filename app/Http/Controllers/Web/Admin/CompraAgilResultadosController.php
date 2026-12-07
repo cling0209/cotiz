@@ -8,7 +8,6 @@ use App\Services\CompraAgilComisionesService;
 use App\Services\CompraAgilReporteExportService;
 use App\Services\NotaListadoService;
 use App\Services\NotaMpResultadosService;
-use App\Services\ProductosGanadosNotaSoftlandService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -24,7 +23,6 @@ class CompraAgilResultadosController extends Controller
         protected NotaListadoService $notaListado,
         protected CompraAgilReporteExportService $reporteExports,
         protected CompraAgilComisionesService $comisiones,
-        protected ProductosGanadosNotaSoftlandService $notaSoftlandProductos,
     ) {}
 
     public function index(Request $request): View
@@ -513,7 +511,7 @@ class CompraAgilResultadosController extends Controller
         ]);
     }
 
-    public function productosGanadosGenerarNota(Request $request): StreamedResponse|JsonResponse
+    public function productosGanadosGenerarNota(Request $request): JsonResponse
     {
         $validated = $request->validate([
             'fecha_desde' => ['required', 'date'],
@@ -525,16 +523,24 @@ class CompraAgilResultadosController extends Controller
         ]);
 
         $filtros = $this->filtrosProductosGanados($request);
+        $filtros['numero_nota'] = trim((string) $validated['numero_nota']);
+        $filtros['factor'] = $validated['factor'];
 
         try {
-            return $this->notaSoftlandProductos->generarTxt(
+            $jobId = $this->reporteExports->encolar(
+                CompraAgilReporteExportService::TYPE_PRODUCTOS_GANADOS_NOTA_SOFTLAND,
+                (int) $request->user()->id,
                 $filtros,
-                (string) $validated['numero_nota'],
-                $validated['factor'],
             );
-        } catch (RuntimeException $e) {
+        } catch (\Throwable $e) {
             return response()->json(['error' => $e->getMessage()], 422);
         }
+
+        return response()->json([
+            'ok' => true,
+            'job_id' => $jobId,
+            'estado' => $this->reporteExports->estadoParaPoll($jobId, (int) $request->user()->id),
+        ]);
     }
 
     public function matchAgileMaestroGenerar(Request $request): JsonResponse

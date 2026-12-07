@@ -14,6 +14,8 @@ class CompraAgilReporteExportService
 
     public const TYPE_PRODUCTOS_GANADOS_DETALLE = 'productos_ganados_detalle';
 
+    public const TYPE_PRODUCTOS_GANADOS_NOTA_SOFTLAND = 'productos_ganados_nota_softland';
+
     public const TYPE_MATCH_AGILE_MAESTRO = 'match_agile_maestro';
 
     public const STATUS_QUEUED = 'queued';
@@ -28,6 +30,7 @@ class CompraAgilReporteExportService
 
     public function __construct(
         protected NotaMpResultadosService $resultados,
+        protected ProductosGanadosNotaSoftlandService $notaSoftlandProductos,
     ) {}
 
     /**
@@ -41,7 +44,7 @@ class CompraAgilReporteExportService
         }
 
         $jobId = (string) Str::uuid();
-        $filename = $this->buildFilename($type);
+        $filename = $this->buildFilename($type, $filtros);
 
         $this->write($jobId, [
             'job_id' => $jobId,
@@ -134,6 +137,8 @@ class CompraAgilReporteExportService
                 $rowCount = $this->generarCsvProductosGanados($jobId, $path, $filtros);
             } elseif ($type === self::TYPE_PRODUCTOS_GANADOS_DETALLE) {
                 $rowCount = $this->generarCsvProductosGanadosDetalle($jobId, $path, $filtros);
+            } elseif ($type === self::TYPE_PRODUCTOS_GANADOS_NOTA_SOFTLAND) {
+                $rowCount = $this->generarTxtNotaSoftland($jobId, $path, $filtros);
             } elseif ($type === self::TYPE_MATCH_AGILE_MAESTRO) {
                 $rowCount = $this->generarCsvMatchAgileMaestro($jobId, $path, $filtros);
             } else {
@@ -453,11 +458,39 @@ class CompraAgilReporteExportService
     /**
      * @param  array<string, mixed>  $filtros
      */
+    /**
+     * @param  array<string, mixed>  $filtros
+     */
+    private function generarTxtNotaSoftland(string $jobId, string $path, array $filtros): int
+    {
+        $this->patch($jobId, [
+            'percent' => 40,
+            'detail' => 'Armando nota Softland…',
+        ]);
+
+        $lineas = $this->notaSoftlandProductos->escribirArchivo(
+            $path,
+            $filtros,
+            (string) ($filtros['numero_nota'] ?? ''),
+            $filtros['factor'] ?? null,
+        );
+
+        $this->patch($jobId, [
+            'percent' => 95,
+            'detail' => $lineas > 0
+                ? sprintf('Escribiendo TXT (%s líneas)…', number_format($lineas, 0, '', '.'))
+                : 'Sin líneas exportables…',
+        ]);
+
+        return $lineas;
+    }
+
     private function validarFiltrosProductosGanados(string $type, array $filtros): void
     {
         if (! in_array($type, [
             self::TYPE_PRODUCTOS_GANADOS,
             self::TYPE_PRODUCTOS_GANADOS_DETALLE,
+            self::TYPE_PRODUCTOS_GANADOS_NOTA_SOFTLAND,
         ], true)) {
             return;
         }
@@ -469,6 +502,16 @@ class CompraAgilReporteExportService
         $tipoFecha = strtolower(trim((string) ($filtros['tipo_fecha'] ?? 'cierre')));
         if (! in_array($tipoFecha, ['publicacion', 'cierre', 'fecha_oc'], true)) {
             throw new RuntimeException('Tipo de fecha inválido.');
+        }
+
+        if ($type === self::TYPE_PRODUCTOS_GANADOS_NOTA_SOFTLAND) {
+            $numero = trim((string) ($filtros['numero_nota'] ?? ''));
+            if ($numero === '' || ! preg_match('/^\d{1,20}$/', $numero)) {
+                throw new RuntimeException('Ingrese un número de nota Softland válido (solo dígitos).');
+            }
+            if (! array_key_exists('factor', $filtros) || trim((string) $filtros['factor']) === '') {
+                throw new RuntimeException('Ingrese el factor (ej.: 1,05).');
+            }
         }
     }
 
@@ -510,17 +553,24 @@ class CompraAgilReporteExportService
         if (! in_array($type, [
             self::TYPE_PRODUCTOS_GANADOS,
             self::TYPE_PRODUCTOS_GANADOS_DETALLE,
+            self::TYPE_PRODUCTOS_GANADOS_NOTA_SOFTLAND,
             self::TYPE_MATCH_AGILE_MAESTRO,
         ], true)) {
             throw new RuntimeException('Tipo de reporte no soportado.');
         }
     }
 
-    private function buildFilename(string $type): string
+    /**
+     * @param  array<string, mixed>  $filtros
+     */
+    private function buildFilename(string $type, array $filtros = []): string
     {
         return match ($type) {
             self::TYPE_PRODUCTOS_GANADOS => 'productos_proveedor_seleccionado_resumen_'.now()->format('Ymd_His').'.csv',
             self::TYPE_PRODUCTOS_GANADOS_DETALLE => 'productos_proveedor_seleccionado_detalle_'.now()->format('Ymd_His').'.csv',
+            self::TYPE_PRODUCTOS_GANADOS_NOTA_SOFTLAND => 'NOTA_TRANSFERENCIA_'
+                .preg_replace('/\D+/', '', (string) ($filtros['numero_nota'] ?? '0'))
+                .'_'.now()->format('YmdHis').'.TXT',
             self::TYPE_MATCH_AGILE_MAESTRO => 'match_agile_maestro_'.now()->format('Ymd_His').'.csv',
             default => 'reporte_'.now()->format('Ymd_His').'.csv',
         };

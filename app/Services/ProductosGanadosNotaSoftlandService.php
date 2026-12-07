@@ -34,8 +34,9 @@ class ProductosGanadosNotaSoftlandService
 
     /**
      * @param  array<string, mixed>  $filtros
+     * @return array{contenido: string, lineas: int, filename: string}
      */
-    public function generarTxt(array $filtros, string $numeroNota, mixed $factorInput): StreamedResponse
+    public function construir(array $filtros, string $numeroNota, mixed $factorInput): array
     {
         $numeroNota = trim($numeroNota);
         if ($numeroNota === '' || ! preg_match('/^\d{1,20}$/', $numeroNota)) {
@@ -49,17 +50,40 @@ class ProductosGanadosNotaSoftlandService
 
         $filas = $this->resultados->productosGanadosExportar($filtros);
         $lineas = $this->armarLineas($filas, $numeroNota, $factor, $filtros);
+        $contenido = $lineas->implode("\n");
+        $filename = 'NOTA_TRANSFERENCIA_'.$numeroNota.'_'.now()->format('YmdHis').'.TXT';
 
-        if ($lineas->isEmpty()) {
-            throw new RuntimeException(
-                'No hay productos exportables para los filtros (revise fechas/proveedor o códigos Softland).'
-            );
+        return [
+            'contenido' => $contenido,
+            'lineas' => $lineas->count(),
+            'filename' => $filename,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filtros
+     */
+    public function escribirArchivo(string $path, array $filtros, string $numeroNota, mixed $factorInput): int
+    {
+        $resultado = $this->construir($filtros, $numeroNota, $factorInput);
+        if (file_put_contents($path, $resultado['contenido']) === false) {
+            throw new RuntimeException('No se pudo crear el archivo Softland.');
         }
 
-        $contenido = $lineas->implode("\n");
-        $nombre = 'NOTA_TRANSFERENCIA_'.$numeroNota.'_'.now()->format('YmdHis').'.TXT';
+        return $resultado['lineas'];
+    }
 
-        return $this->exportService->respuestaTextoPlano($contenido, $nombre);
+    /**
+     * @param  array<string, mixed>  $filtros
+     */
+    public function generarTxt(array $filtros, string $numeroNota, mixed $factorInput): StreamedResponse
+    {
+        $resultado = $this->construir($filtros, $numeroNota, $factorInput);
+
+        return $this->exportService->respuestaTextoPlano(
+            $resultado['contenido'],
+            $resultado['filename'],
+        );
     }
 
     /**

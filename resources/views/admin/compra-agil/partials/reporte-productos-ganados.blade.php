@@ -121,7 +121,7 @@
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
                 <button type="button" class="btn btn-primary" id="btn-pg-nota-confirmar">
-                    <i class="bi bi-download"></i> Descargar TXT
+                    <i class="bi bi-receipt"></i> Generar
                 </button>
             </div>
         </div>
@@ -231,19 +231,22 @@
 
             if (data.status === 'completed' && data.download_url) {
                 stopPolling();
-                btnGenerar.disabled = false;
+                setBusy(false);
                 if (window.CotizRenderKeepAlive) {
                     window.CotizRenderKeepAlive.stop();
                 }
+                const esNota = String(data.filename || '').toUpperCase().endsWith('.TXT');
                 downloadLink.href = data.download_url;
-                downloadLink.textContent = data.filename || 'Descargar CSV';
+                downloadLink.textContent = data.filename || (esNota ? 'Descargar TXT' : 'Descargar CSV');
                 listo.classList.remove('d-none');
                 if ((data.row_count ?? 0) === 0) {
-                    vacio.textContent = 'No hay productos para los filtros aplicados (seguimiento Cerrada y proveedor seleccionado).';
+                    vacio.textContent = esNota
+                        ? 'No hay productos exportables para los filtros (revise fechas/proveedor o códigos Softland).'
+                        : 'No hay productos para los filtros aplicados (seguimiento Cerrada y proveedor seleccionado).';
                     vacio.classList.remove('d-none');
-                    if (listoTexto) listoTexto.textContent = 'CSV generado (sin filas):';
+                    if (listoTexto) listoTexto.textContent = esNota ? 'Nota Softland generada (sin filas):' : 'CSV generado (sin filas):';
                 } else if (listoTexto) {
-                    listoTexto.textContent = 'Reporte listo:';
+                    listoTexto.textContent = esNota ? 'Nota Softland lista:' : 'Reporte listo:';
                 }
                 downloadLink.addEventListener('click', function onDownload() {
                     setTimeout(function () {
@@ -258,7 +261,7 @@
 
             if (data.status === 'failed') {
                 stopPolling();
-                btnGenerar.disabled = false;
+                setBusy(false);
                 if (window.CotizRenderKeepAlive) {
                     window.CotizRenderKeepAlive.stop();
                 }
@@ -267,7 +270,7 @@
             }
         } catch (e) {
             stopPolling();
-            btnGenerar.disabled = false;
+            setBusy(false);
             if (window.CotizRenderKeepAlive) {
                 window.CotizRenderKeepAlive.stop();
             }
@@ -276,26 +279,17 @@
         }
     }
 
-    form?.addEventListener('submit', async function (e) {
-        e.preventDefault();
+    async function iniciarExportacion(url, body, progresoTexto) {
         stopPolling();
         clearFeedback();
-        btnGenerar.disabled = true;
-        setProgress(0, 'Generando reporte…');
+        setBusy(true);
+        setProgress(0, progresoTexto || 'Generando…');
         if (window.CotizRenderKeepAlive) {
             window.CotizRenderKeepAlive.start();
         }
 
-        const body = {
-            fecha_desde: form.fecha_desde.value,
-            fecha_hasta: form.fecha_hasta.value,
-            tipo_fecha: tipoFechaSeleccionado(),
-            ganador: form.ganador.value,
-            formato: formatoSeleccionado(),
-        };
-
         try {
-            const res = await fetch(urls.generar, {
+            const res = await fetch(url, {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: {
@@ -307,7 +301,12 @@
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) {
-                throw new Error(data.error || 'No se pudo iniciar la exportación.');
+                let message = data.error || 'No se pudo iniciar la exportación.';
+                if (data.errors) {
+                    const first = Object.values(data.errors).flat()[0];
+                    if (first) message = first;
+                }
+                throw new Error(message);
             }
 
             currentJobId = data.job_id;
@@ -327,13 +326,25 @@
             }, 1200);
             pollEstado(currentJobId);
         } catch (err) {
-            btnGenerar.disabled = false;
+            setBusy(false);
             wrapProgreso.classList.add('d-none');
             showError(err.message || 'Error al generar.');
             if (window.CotizRenderKeepAlive) {
                 window.CotizRenderKeepAlive.stop();
             }
+            throw err;
         }
+    }
+
+    form?.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        await iniciarExportacion(urls.generar, {
+            fecha_desde: form.fecha_desde.value,
+            fecha_hasta: form.fecha_hasta.value,
+            tipo_fecha: tipoFechaSeleccionado(),
+            ganador: form.ganador.value,
+            formato: formatoSeleccionado(),
+        }, 'Generando reporte…').catch(function () { /* error ya mostrado */ });
     });
 
     const btnGenerarNota = document.getElementById('btn-reporte-pg-generar-nota');
@@ -344,25 +355,25 @@
     const notaModalError = document.getElementById('pg-nota-modal-error');
     let modalNota = null;
 
+    function setBusy(busy) {
+        if (btnGenerar) btnGenerar.disabled = busy;
+        if (btnGenerarNota) btnGenerarNota.disabled = busy;
+        if (btnNotaConfirmar) btnNotaConfirmar.disabled = busy;
+    }
+
     function showNotaModalError(message) {
         if (!notaModalError) return;
         notaModalError.textContent = message || '';
         notaModalError.classList.toggle('d-none', !message);
     }
 
-    function filenameFromDisposition(header, fallback) {
-        if (!header) return fallback;
-        const utf = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(header);
-        if (utf && utf[1]) {
-            try {
-                return decodeURIComponent(utf[1].trim().replace(/["']/g, ''));
-            } catch (e) { /* ignore */ }
+    function hideNotaModal() {
+        if (modalNota) {
+            modalNota.hide();
+        } else if (modalNotaEl) {
+            modalNotaEl.classList.remove('show');
+            modalNotaEl.style.display = 'none';
         }
-        const plain = /filename\s*=\s*("?)([^";]+)\1/i.exec(header);
-        if (plain && plain[2]) {
-            return plain[2].trim();
-        }
-        return fallback;
     }
 
     btnGenerarNota?.addEventListener('click', function () {
@@ -399,66 +410,19 @@
             return;
         }
 
-        btnNotaConfirmar.disabled = true;
-        clearFeedback();
+        hideNotaModal();
 
         try {
-            const res = await fetch(urls.generarNota, {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json, text/plain',
-                    'X-CSRF-TOKEN': csrf,
-                },
-                body: JSON.stringify({
-                    fecha_desde: form.fecha_desde.value,
-                    fecha_hasta: form.fecha_hasta.value,
-                    tipo_fecha: tipoFechaSeleccionado(),
-                    ganador: form.ganador.value,
-                    numero_nota: numero,
-                    factor: factor,
-                }),
-            });
-
-            const contentType = (res.headers.get('content-type') || '').toLowerCase();
-            if (!res.ok) {
-                let message = 'No se pudo generar la nota Softland.';
-                if (contentType.includes('application/json')) {
-                    const data = await res.json().catch(() => ({}));
-                    message = data.error || (data.message || message);
-                    if (data.errors) {
-                        const first = Object.values(data.errors).flat()[0];
-                        if (first) message = first;
-                    }
-                }
-                throw new Error(message);
-            }
-
-            const blob = await res.blob();
-            const filename = filenameFromDisposition(
-                res.headers.get('content-disposition'),
-                'NOTA_TRANSFERENCIA_' + numero + '.TXT'
-            );
-            const objectUrl = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = objectUrl;
-            a.download = filename;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            setTimeout(function () { URL.revokeObjectURL(objectUrl); }, 2000);
-
-            if (modalNota) {
-                modalNota.hide();
-            } else if (modalNotaEl) {
-                modalNotaEl.classList.remove('show');
-                modalNotaEl.style.display = 'none';
-            }
+            await iniciarExportacion(urls.generarNota, {
+                fecha_desde: form.fecha_desde.value,
+                fecha_hasta: form.fecha_hasta.value,
+                tipo_fecha: tipoFechaSeleccionado(),
+                ganador: form.ganador.value,
+                numero_nota: numero,
+                factor: factor,
+            }, 'Generando nota Softland…');
         } catch (err) {
-            showNotaModalError(err.message || 'Error al generar la nota.');
-        } finally {
-            btnNotaConfirmar.disabled = false;
+            /* error ya mostrado en la barra del reporte */
         }
     });
 })();
