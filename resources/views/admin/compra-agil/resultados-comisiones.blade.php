@@ -43,7 +43,10 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
         (Metropolitana o Región, la misma columna del detalle).
         Líneas marcadas <em>sin comisión</em> no suman. El <strong>pago</strong> (${{ number_format($pagoFijo, 0, ',', '.') }}) es aparte si participó en MP
         e incluye también las no ganadas del mismo ejecutivo y zona.
-        <strong>A pagar</strong> = comisión histórica + pago. Detalle de productos: columnas Excluido, Flete DEX y Flete maestro.
+        <strong>A pagar</strong> = comisión histórica + pago.
+        El Excel de productos repite en cada línea los totales de la nota (Venta, Costo real, etc.) iguales a la pantalla;
+        para cuadrar sumando líneas use solo las que tienen <em>Cuenta en comisión = Sí</em>
+        (Total venta línea → Venta; Costo real línea → Costo real).
     </p>
 
     <form method="GET" action="{{ route('admin.compra-agil.resultados.comisiones') }}" class="card shadow-sm mb-3" data-no-loader>
@@ -109,7 +112,7 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
                     <i class="bi bi-file-earmark-spreadsheet"></i> Descargar detalle
                 </a>
                 <a href="{{ route('admin.compra-agil.resultados.comisiones.exportar-detalle-productos', request()->query()) }}" class="btn btn-outline-success btn-sm js-comisiones-export" data-no-loader
-                    title="Solo cotizaciones ganadas (cerrada con proveedor seleccionado del sitio / aceptada, igual que productos)">
+                    title="Solo ganadas. Cada fila de producto trae los totales de la nota (igual que la pantalla). Sume solo líneas con Cuenta en comisión = Sí para cuadrar Costo real / Venta.">
                     <i class="bi bi-file-earmark-spreadsheet"></i> Descargar detalle con productos (solo ganadas)
                 </a>
                 <a href="{{ route('admin.compra-agil.resultados.comisiones.exportar-resumen', request()->query()) }}" class="btn btn-outline-success btn-sm js-comisiones-export" data-no-loader

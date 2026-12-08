@@ -258,6 +258,15 @@ class CompraAgilComisionesService
                 'Región',
                 'Zona',
                 'Factor',
+                'Costo nota',
+                'Venta nota',
+                'Venta 1.2 nota',
+                'Venta sin Flete nota',
+                'Costo Real nota',
+                'Utilidad Real nota',
+                'Utilidad nota',
+                'Comisión nota',
+                'Comisión a pagar nota',
                 'Código',
                 'Descripción maestro',
                 'Cod. Softland',
@@ -268,7 +277,9 @@ class CompraAgilComisionesService
                 'Precio costo',
                 'Precio unitario',
                 'Cantidad',
-                'Total',
+                'Total venta línea',
+                'Costo real línea',
+                'Cuenta en comisión',
                 'Excluido',
                 'Flete DEX unit.',
                 'Flete DEX total',
@@ -292,12 +303,21 @@ class CompraAgilComisionesService
                     $fila->region_nombre,
                     $fila->zona_resumen,
                     number_format($fila->factor, 2, ',', ''),
+                    (int) $fila->costo,
+                    (int) $fila->venta,
+                    (int) $fila->venta_12,
+                    (int) $fila->venta_sin_flete,
+                    (int) $fila->costo_real,
+                    (int) $fila->utilidad_real,
+                    (int) $fila->utilidad,
+                    (int) $fila->comision_20,
+                    (int) $fila->comision_a_pagar,
                 ];
 
                 $lineas = ($fila->seguimiento->nota?->detalle ?? collect())->sortBy('orden');
 
                 if ($lineas->isEmpty()) {
-                    $this->escribirFilaCsvExcel($out, array_merge($cabecera, array_fill(0, 16, '')));
+                    $this->escribirFilaCsvExcel($out, array_merge($cabecera, array_fill(0, 18, '')));
 
                     continue;
                 }
@@ -338,7 +358,9 @@ class CompraAgilComisionesService
 
         $cantidad = (int) $linea->cantidad;
         $precioUnitario = (int) $linea->prod_valor;
+        $precioCosto = (int) ($linea->prod_valor_costo ?? 0);
         $montos = $this->montosLineaComision($linea, $producto, $factor);
+        $cuentaEnComision = ! $montos['excluida'];
 
         return [
             ProductCodeNormalizer::normalize($linea->prod_item),
@@ -348,10 +370,12 @@ class CompraAgilComisionesService
             $descripcionAgile,
             trim((string) ($linea->observacion ?? '')),
             trim((string) ($linea->observacion_cliente ?? '')),
-            (int) $linea->prod_valor_costo,
+            $precioCosto,
             $precioUnitario,
             $cantidad,
             $precioUnitario * $cantidad,
+            $cuentaEnComision ? $montos['costo_real'] : 0,
+            $cuentaEnComision ? 'Sí' : 'No',
             ! empty($linea->excluir_comision) ? 'Sí' : 'No',
             $montos['dex_unitario'],
             $montos['flete_dex'],
