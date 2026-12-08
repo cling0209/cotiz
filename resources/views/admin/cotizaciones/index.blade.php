@@ -421,19 +421,23 @@ $filtros,
                     title="Detalle por línea de producto de cotizaciones aceptadas (según fechas del listado)">
                     Descargar aceptadas detalle por producto
                 </a>
-                <a href="{{ route('admin.cotizaciones.export.aceptadas-sin-despacho', $exportFechaQuery) }}" class="btn btn-secondary btn-sm" data-no-loader
+                <button type="button"
+                    id="btn-export-aceptadas-sin-despacho"
+                    class="btn btn-secondary btn-sm"
+                    data-no-loader
+                    data-url="{{ route('admin.cotizaciones.export.aceptadas-sin-despacho', $exportFechaQuery) }}"
                     title="Aceptadas sin orden de envío (sin código Correos Chile ni recepción Santiago)">
                     Descargar aceptadas sin despacho
-                </a>
+                </button>
             </div>
             <div class="d-flex flex-column align-items-end gap-2 mt-2">
-                <div id="export-despachos-oc-progreso-wrap" class="d-none w-100" style="max-width: 22rem;">
+                <div id="export-csv-progreso-wrap" class="d-none w-100" style="max-width: 22rem;">
                     <div class="d-flex justify-content-between align-items-center gap-1 mb-1">
-                        <span class="small text-muted" id="export-despachos-oc-progreso-texto">Preparando…</span>
-                        <span class="small text-muted tabular-nums" id="export-despachos-oc-progreso-pct">0%</span>
+                        <span class="small text-muted" id="export-csv-progreso-texto">Preparando…</span>
+                        <span class="small text-muted tabular-nums" id="export-csv-progreso-pct">0%</span>
                     </div>
                     <div class="progress" style="height: 0.55rem;">
-                        <div id="export-despachos-oc-progreso-bar"
+                        <div id="export-csv-progreso-bar"
                             class="progress-bar progress-bar-striped progress-bar-animated"
                             role="progressbar"
                             style="width: 0%"
@@ -442,7 +446,7 @@ $filtros,
                             aria-valuemax="100"></div>
                     </div>
                 </div>
-                <div id="export-despachos-oc-error" class="d-none alert alert-danger small py-1 px-2 mb-0 w-100" style="max-width: 28rem;"></div>
+                <div id="export-csv-error" class="d-none alert alert-danger small py-1 px-2 mb-0 w-100" style="max-width: 28rem;"></div>
             </div>
         </div>
         @endif
@@ -597,18 +601,27 @@ $filtros,
     })();
 
     (function() {
-        const btn = document.getElementById('btn-export-despachos-oc');
-        if (!btn) {
+        const wrap = document.getElementById('export-csv-progreso-wrap');
+        const bar = document.getElementById('export-csv-progreso-bar');
+        const texto = document.getElementById('export-csv-progreso-texto');
+        const pctLabel = document.getElementById('export-csv-progreso-pct');
+        const errorBox = document.getElementById('export-csv-error');
+        if (!wrap || !bar || !texto || !pctLabel || !errorBox) {
             return;
         }
 
-        const wrap = document.getElementById('export-despachos-oc-progreso-wrap');
-        const bar = document.getElementById('export-despachos-oc-progreso-bar');
-        const texto = document.getElementById('export-despachos-oc-progreso-texto');
-        const pctLabel = document.getElementById('export-despachos-oc-progreso-pct');
-        const errorBox = document.getElementById('export-despachos-oc-error');
+        const exportButtons = [
+            document.getElementById('btn-export-despachos-oc'),
+            document.getElementById('btn-export-aceptadas-sin-despacho'),
+        ].filter(Boolean);
+
+        if (!exportButtons.length) {
+            return;
+        }
+
         let busy = false;
         let tickTimer = null;
+        let activeBtn = null;
 
         function setProgress(pct, detail) {
             const value = Math.max(0, Math.min(100, Number(pct) || 0));
@@ -650,16 +663,16 @@ $filtros,
             }
         }
 
-        function startFakeProgress() {
+        function startFakeProgress(messages) {
             let pct = 8;
-            setProgress(pct, 'Consultando Reicol y Rómulo…');
+            setProgress(pct, messages.start || 'Generando…');
             stopTick();
             tickTimer = setInterval(function() {
                 if (pct >= 90) {
                     return;
                 }
                 pct += pct < 40 ? 4 : (pct < 70 ? 2 : 1);
-                setProgress(Math.min(90, pct), 'Uniendo despachos… puede tardar si el otro sitio está dormido');
+                setProgress(Math.min(90, pct), messages.tick || 'Procesando…');
             }, 700);
         }
 
@@ -677,11 +690,11 @@ $filtros,
             return plain && plain[1] ? plain[1].trim() : '';
         }
 
-        function triggerDownload(blob, filename) {
+        function triggerDownload(blob, filename, fallbackPrefix) {
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = filename || ('oc_despachos_' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.csv');
+            a.download = filename || (fallbackPrefix + '_' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.csv');
             a.rel = 'noopener';
             document.body.appendChild(a);
             a.click();
@@ -691,60 +704,88 @@ $filtros,
             }, 2000);
         }
 
-        btn.addEventListener('click', async function() {
-            if (busy) {
-                return;
+        function setButtonsDisabled(disabled) {
+            exportButtons.forEach(function(b) {
+                b.disabled = disabled;
+            });
+        }
+
+        function progressMessagesFor(btn) {
+            if (btn.id === 'btn-export-despachos-oc') {
+                return {
+                    start: 'Consultando Reicol y Rómulo…',
+                    tick: 'Uniendo despachos… puede tardar si el otro sitio está dormido',
+                    error: 'Error al descargar OC / despachos.',
+                    fallback: 'oc_despachos',
+                };
             }
-            const url = btn.getAttribute('data-url');
-            if (!url) {
-                return;
-            }
+            return {
+                start: 'Buscando aceptadas sin despacho…',
+                tick: 'Generando reporte…',
+                error: 'Error al descargar aceptadas sin despacho.',
+                fallback: 'aceptadas_sin_despacho',
+            };
+        }
 
-            busy = true;
-            btn.disabled = true;
-            clearError();
-            bar.classList.remove('bg-success');
-            startFakeProgress();
-
-            try {
-                const response = await fetch(url, {
-                    method: 'GET',
-                    credentials: 'same-origin',
-                    headers: {
-                        'Accept': 'text/csv,application/octet-stream,*/*',
-                        'X-Requested-With': 'XMLHttpRequest',
-                    },
-                });
-
-                if (!response.ok) {
-                    let detail = 'No se pudo generar el reporte (HTTP ' + response.status + ').';
-                    try {
-                        const body = await response.text();
-                        if (body && body.length < 400 && body.indexOf('<') === -1) {
-                            detail = body;
-                        }
-                    } catch (e) {}
-                    throw new Error(detail);
+        exportButtons.forEach(function(btn) {
+            btn.addEventListener('click', async function() {
+                if (busy) {
+                    return;
+                }
+                const url = btn.getAttribute('data-url');
+                if (!url) {
+                    return;
                 }
 
-                const ctype = (response.headers.get('Content-Type') || '').toLowerCase();
-                if (ctype.indexOf('text/html') !== -1) {
-                    throw new Error('La sesión expiró o el servidor devolvió una página. Recargue e intente de nuevo.');
+                const messages = progressMessagesFor(btn);
+                busy = true;
+                activeBtn = btn;
+                setButtonsDisabled(true);
+                clearError();
+                bar.classList.remove('bg-success');
+                startFakeProgress(messages);
+
+                try {
+                    const response = await fetch(url, {
+                        method: 'GET',
+                        credentials: 'same-origin',
+                        headers: {
+                            'Accept': 'text/csv,application/octet-stream,*/*',
+                            'X-Requested-With': 'XMLHttpRequest',
+                        },
+                    });
+
+                    if (!response.ok) {
+                        let detail = 'No se pudo generar el reporte (HTTP ' + response.status + ').';
+                        try {
+                            const body = await response.text();
+                            if (body && body.length < 400 && body.indexOf('<') === -1) {
+                                detail = body;
+                            }
+                        } catch (e) {}
+                        throw new Error(detail);
+                    }
+
+                    const ctype = (response.headers.get('Content-Type') || '').toLowerCase();
+                    if (ctype.indexOf('text/html') !== -1) {
+                        throw new Error('La sesión expiró o el servidor devolvió una página. Recargue e intente de nuevo.');
+                    }
+
+                    const blob = await response.blob();
+                    stopTick();
+                    setProgress(100, 'Listo — descargando…');
+                    const name = filenameFromDisposition(response.headers.get('Content-Disposition'));
+                    triggerDownload(blob, name, messages.fallback);
+
+                    setTimeout(hideProgress, 900);
+                } catch (err) {
+                    showError(err && err.message ? err.message : messages.error);
+                } finally {
+                    busy = false;
+                    activeBtn = null;
+                    setButtonsDisabled(false);
                 }
-
-                const blob = await response.blob();
-                stopTick();
-                setProgress(100, 'Listo — descargando…');
-                const name = filenameFromDisposition(response.headers.get('Content-Disposition'));
-                triggerDownload(blob, name);
-
-                setTimeout(hideProgress, 900);
-            } catch (err) {
-                showError(err && err.message ? err.message : 'Error al descargar OC / despachos.');
-            } finally {
-                busy = false;
-                btn.disabled = false;
-            }
+            });
         });
     })();
 </script>
