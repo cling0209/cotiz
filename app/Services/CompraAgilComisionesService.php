@@ -274,12 +274,10 @@ class CompraAgilComisionesService
                 'Precio unitario',
                 'Total venta',
                 'Costo real línea',
+                'Venta sin flete',
+                'Flete',
                 'Cuenta en comisión',
                 'Excluido',
-                'Flete DEX unit.',
-                'Flete DEX total',
-                'Flete maestro unit.',
-                'Flete maestro total',
             ]);
 
             $ganadas = $this->cursorDetalle($filtros, 500, ['nota.detalle.producto'])->filter(fn(object $fila) => $fila->es_ganada);
@@ -303,15 +301,27 @@ class CompraAgilComisionesService
                 $lineas = ($fila->seguimiento->nota?->detalle ?? collect())->sortBy('orden');
 
                 if ($lineas->isEmpty()) {
-                    $this->escribirFilaCsvExcel($out, array_merge($cabecera, array_fill(0, 19, '')));
+                    $this->escribirFilaCsvExcel($out, array_merge($cabecera, array_fill(0, 17, '')));
 
                     continue;
                 }
 
+                // Flete y venta sin flete de la nota (iguales al resumen): solo en la 1.ª línea
+                // que cuenta, para que al sumar la columna cuadre sin duplicar.
+                $montosNotaEscritos = false;
                 foreach ($lineas as $linea) {
+                    $extrasNota = null;
+                    if (! $montosNotaEscritos && $this->lineaIncluidaEnMontosComision($linea)) {
+                        $extrasNota = [
+                            'venta_sin_flete' => (int) ($fila->venta_sin_flete ?? 0),
+                            'flete' => (int) ($fila->flete ?? 0),
+                        ];
+                        $montosNotaEscritos = true;
+                    }
+
                     $this->escribirFilaCsvExcel($out, array_merge(
                         $cabecera,
-                        $this->columnasLineaProducto($linea, (float) $fila->factor),
+                        $this->columnasLineaProducto($linea, (float) $fila->factor, $extrasNota),
                     ));
                 }
             }
@@ -326,13 +336,18 @@ class CompraAgilComisionesService
      * Columnas de la línea con el mismo criterio de la pantalla de la nota
      * (descripción maestro: la de la línea, si no el nombre en maestro, si no la de Agile).
      *
+     * @param  array{venta_sin_flete?: int, flete?: int}|null  $montosNota
+     *         Montos de la nota (resumen) a escribir solo en una línea, para sumar sin duplicar.
      * @return list<string|int>
      */
-    private function columnasLineaProducto(NotaDetalle $linea, float $factor = 1.22): array
+    private function columnasLineaProducto(NotaDetalle $linea, float $factor = 1.22, ?array $montosNota = null): array
     {
-        $producto = $linea->relationLoaded('producto') ? $linea->producto : null;
-        if ($producto === null && $linea->codigoProducto() !== '') {
+        if ($linea->relationLoaded('producto')) {
+            $producto = $linea->producto;
+        } elseif ($linea->codigoProducto() !== '') {
             $producto = $linea->resolveProducto();
+        } else {
+            $producto = null;
         }
 
         $descripcionAgile = trim((string) ($linea->prod_descripcion_agile ?? ''));
@@ -345,10 +360,11 @@ class CompraAgilComisionesService
         $cantidad = max(0, (int) $linea->cantidad);
         $precioUnitario = (int) $linea->prod_valor;
         $precioCosto = (int) ($linea->prod_valor_costo ?? 0);
-        $totalCosto = $precioCosto * $cantidad;
-        $totalVenta = $precioUnitario * $cantidad;
         $montos = $this->montosLineaComision($linea, $producto, $factor);
-        $cuentaEnComision = ! $montos['excluida'];
+        // Mismo criterio que montosNotaComision / resumen en pantalla.
+        $cuentaEnComision = $this->lineaIncluidaEnMontosComision($linea);
+        $totalCosto = $cuentaEnComision ? ($precioCosto * $cantidad) : 0;
+        $totalVenta = $cuentaEnComision ? ($precioUnitario * $cantidad) : 0;
 
         return [
             ProductCodeNormalizer::normalize($linea->prod_item),
@@ -364,13 +380,27 @@ class CompraAgilComisionesService
             $precioUnitario,
             $totalVenta,
             $cuentaEnComision ? $montos['costo_real'] : 0,
+            (int) ($montosNota['venta_sin_flete'] ?? 0),
+            (int) ($montosNota['flete'] ?? 0),
             $cuentaEnComision ? 'Sí' : 'No',
             ! empty($linea->excluir_comision) ? 'Sí' : 'No',
-            $montos['dex_unitario'],
-            $montos['flete_dex'],
-            $montos['flete_maestro_unitario'],
-            $montos['flete_maestro'],
         ];
+    }
+
+    /**
+     * Línea que suma en Venta / Costo real del resumen (mismo filtro que montosNotaComision).
+     */
+    private function lineaIncluidaEnMontosComision(NotaDetalle $linea): bool
+    {
+        $item = trim((string) ($linea->prod_item ?? ''));
+        if ($item === '' || $item === '0') {
+            return false;
+        }
+        if (filter_var($linea->excluir_comision ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            return false;
+        }
+
+        return max(0, (int) $linea->cantidad) > 0;
     }
 
     /**

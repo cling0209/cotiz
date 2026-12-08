@@ -82,6 +82,83 @@ class CompraAgilComisionesServiceTest extends TestCase
     }
 
     #[Test]
+    public function excel_productos_totales_cuadran_con_montos_nota(): void
+    {
+        $service = app(CompraAgilComisionesService::class);
+        $ref = new \ReflectionClass($service);
+        $columnas = $ref->getMethod('columnasLineaProducto');
+        $columnas->setAccessible(true);
+        $montosNota = $ref->getMethod('montosNotaComision');
+        $montosNota->setAccessible(true);
+
+        $lineas = collect([
+            new \App\Models\NotaDetalle([
+                'prod_item' => 'PROD1',
+                'prod_valor' => 488,
+                'prod_valor_costo' => 400,
+                'cantidad' => 10,
+                'excluir_comision' => false,
+                'envio_dex_unitario' => 0,
+            ]),
+            new \App\Models\NotaDetalle([
+                'prod_item' => 'PROD2',
+                'prod_valor' => 5000,
+                'prod_valor_costo' => 4000,
+                'cantidad' => 1,
+                'excluir_comision' => true,
+                'envio_dex_unitario' => 0,
+            ]),
+            new \App\Models\NotaDetalle([
+                'prod_item' => '',
+                'prod_valor' => 9999,
+                'prod_valor_costo' => 8000,
+                'cantidad' => 1,
+                'excluir_comision' => false,
+            ]),
+        ])->each(fn (\App\Models\NotaDetalle $l) => $l->setRelation('producto', null));
+
+        $sumVenta = 0;
+        $sumCostoReal = 0;
+        $sumTotalCosto = 0;
+        $sumVentaSinFlete = 0;
+        $sumFlete = 0;
+        $primera = true;
+        $montos = $montosNota->invoke($service, $lineas, 1.22, null);
+
+        foreach ($lineas as $linea) {
+            $extras = null;
+            $item = trim((string) ($linea->prod_item ?? ''));
+            $cuenta = $item !== '' && $item !== '0'
+                && ! filter_var($linea->excluir_comision ?? false, FILTER_VALIDATE_BOOLEAN)
+                && (int) $linea->cantidad > 0;
+            if ($primera && $cuenta) {
+                $extras = [
+                    'venta_sin_flete' => $montos['venta_sin_flete'],
+                    'flete' => $montos['flete'],
+                ];
+                $primera = false;
+            }
+            $cols = $columnas->invoke($service, $linea, 1.22, $extras);
+            // índices: total_costo=9, total_venta=11, costo_real=12, venta_sin_flete=13, flete=14
+            $sumTotalCosto += (int) $cols[9];
+            $sumVenta += (int) $cols[11];
+            $sumCostoReal += (int) $cols[12];
+            $sumVentaSinFlete += (int) $cols[13];
+            $sumFlete += (int) $cols[14];
+        }
+
+        $this->assertSame($montos['venta'], $sumVenta);
+        $this->assertSame($montos['costo_real'], $sumCostoReal);
+        $this->assertSame($montos['costo_real'], $sumTotalCosto);
+        $this->assertSame($montos['venta_sin_flete'], $sumVentaSinFlete);
+        $this->assertSame($montos['flete'], $sumFlete);
+        $this->assertSame(4880, $sumVenta);
+        $this->assertSame(4000, $sumCostoReal);
+        $this->assertSame((int) round(4000 * 1.2), $sumVentaSinFlete);
+        $this->assertSame(4880 - (int) round(4000 * 1.2), $sumFlete);
+    }
+
+    #[Test]
     public function porcentaje_custom_usa_venta_12(): void
     {
         $service = app(CompraAgilComisionesService::class);

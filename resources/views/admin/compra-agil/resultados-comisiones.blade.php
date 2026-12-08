@@ -45,10 +45,11 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
         Líneas marcadas <em>sin comisión</em> no suman. El <strong>pago</strong> (${{ number_format($pagoFijo, 0, ',', '.') }}) es aparte si participó en MP
         e incluye también las no ganadas del mismo ejecutivo y zona.
         <strong>A pagar</strong> = comisión histórica + pago.
-        El Excel de productos trae solo datos por línea (sin totales de la nota):
-        <strong>Cantidad</strong>, <strong>Total costo</strong> (precio costo × cantidad) y <strong>Total venta</strong>.
-        Para cuadrar con el resumen sume las líneas con <em>Cuenta en comisión = Sí</em>:
-        Total venta → Venta; Total costo / Costo real línea → Costo real.
+        El Excel de productos trae datos por línea (sin Flete DEX/maestro).
+        <strong>Total venta</strong> / <strong>Total costo</strong> / <strong>Costo real línea</strong> quedan en 0 si la línea no cuenta.
+        <strong>Venta sin flete</strong> y <strong>Flete</strong> son los mismos del resumen (venta − venta sin flete) y van
+        solo en la primera línea que cuenta de cada nota, para que al sumar cuadren sin duplicar.
+        Sume Total venta → Venta; Costo real línea → Costo real; Venta sin flete → Venta sin flete; Flete → Flete.
     </p>
 
     <form method="GET" action="{{ route('admin.compra-agil.resultados.comisiones') }}" class="card shadow-sm mb-3" data-no-loader>
@@ -114,7 +115,7 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
                     <i class="bi bi-file-earmark-spreadsheet"></i> Descargar detalle
                 </a>
                 <a href="{{ route('admin.compra-agil.resultados.comisiones.exportar-detalle-productos', request()->query()) }}" class="btn btn-outline-success btn-sm js-comisiones-export" data-no-loader
-                    title="Solo ganadas. Incluye Cantidad, Total costo y Total venta por línea para cuadrar con el resumen.">
+                    title="Solo ganadas. Incluye Total venta, Costo real, Venta sin flete y Flete para cuadrar con el resumen.">
                     <i class="bi bi-file-earmark-spreadsheet"></i> Descargar detalle con productos (solo ganadas)
                 </a>
                 <a href="{{ route('admin.compra-agil.resultados.comisiones.exportar-resumen', request()->query()) }}" class="btn btn-outline-success btn-sm js-comisiones-export" data-no-loader
