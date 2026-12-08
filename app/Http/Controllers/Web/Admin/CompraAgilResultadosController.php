@@ -573,6 +573,33 @@ class CompraAgilResultadosController extends Controller
         ]);
     }
 
+    public function aceptadasSinDespachoGenerar(Request $request): JsonResponse
+    {
+        $request->validate([
+            'fecha_desde' => ['required', 'date'],
+            'fecha_hasta' => ['required', 'date'],
+            'tipo_fecha' => ['nullable', 'string', 'max:20'],
+        ]);
+
+        $filtros = $this->filtrosProductosGanados($request);
+
+        try {
+            $jobId = $this->reporteExports->encolar(
+                CompraAgilReporteExportService::TYPE_ACEPTADAS_SIN_DESPACHO,
+                (int) $request->user()->id,
+                $filtros,
+            );
+        } catch (\Throwable $e) {
+            return response()->json(['error' => $e->getMessage()], 422);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'job_id' => $jobId,
+            'estado' => $this->reporteExports->estadoParaPoll($jobId, (int) $request->user()->id),
+        ]);
+    }
+
     public function matchAgileMaestroGenerar(Request $request): JsonResponse
     {
         try {

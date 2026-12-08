@@ -421,14 +421,6 @@ $filtros,
                     title="Detalle por línea de producto de cotizaciones aceptadas (según fechas del listado)">
                     Descargar aceptadas detalle por producto
                 </a>
-                <button type="button"
-                    id="btn-export-aceptadas-sin-despacho"
-                    class="btn btn-secondary btn-sm"
-                    data-no-loader
-                    data-url="{{ route('admin.cotizaciones.export.aceptadas-sin-despacho', $exportFechaQuery) }}"
-                    title="Aceptadas sin orden de envío (sin código Correos Chile ni recepción Santiago)">
-                    Descargar aceptadas sin despacho
-                </button>
             </div>
             <div class="d-flex flex-column align-items-end gap-2 mt-2">
                 <div id="export-csv-progreso-wrap" class="d-none w-100" style="max-width: 22rem;">
@@ -612,7 +604,6 @@ $filtros,
 
         const exportButtons = [
             document.getElementById('btn-export-despachos-oc'),
-            document.getElementById('btn-export-aceptadas-sin-despacho'),
         ].filter(Boolean);
 
         if (!exportButtons.length) {
@@ -621,7 +612,6 @@ $filtros,
 
         let busy = false;
         let tickTimer = null;
-        let activeBtn = null;
 
         function setProgress(pct, detail) {
             const value = Math.max(0, Math.min(100, Number(pct) || 0));
@@ -711,19 +701,11 @@ $filtros,
         }
 
         function progressMessagesFor(btn) {
-            if (btn.id === 'btn-export-despachos-oc') {
-                return {
-                    start: 'Consultando Reicol y Rómulo…',
-                    tick: 'Uniendo despachos… puede tardar si el otro sitio está dormido',
-                    error: 'Error al descargar OC / despachos.',
-                    fallback: 'oc_despachos',
-                };
-            }
             return {
-                start: 'Buscando aceptadas sin despacho…',
-                tick: 'Generando reporte…',
-                error: 'Error al descargar aceptadas sin despacho.',
-                fallback: 'aceptadas_sin_despacho',
+                start: 'Consultando Reicol y Rómulo…',
+                tick: 'Uniendo despachos… puede tardar si el otro sitio está dormido',
+                error: 'Error al descargar OC / despachos.',
+                fallback: 'oc_despachos',
             };
         }
 
@@ -739,7 +721,6 @@ $filtros,
 
                 const messages = progressMessagesFor(btn);
                 busy = true;
-                activeBtn = btn;
                 setButtonsDisabled(true);
                 clearError();
                 bar.classList.remove('bg-success');
@@ -782,7 +763,6 @@ $filtros,
                     showError(err && err.message ? err.message : messages.error);
                 } finally {
                     busy = false;
-                    activeBtn = null;
                     setButtonsDisabled(false);
                 }
             });

@@ -76,7 +76,6 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('cotizaciones/export/despachos-oc', [CotizacionListadoController::class, 'exportDespachosOc'])->name('cotizaciones.export.despachos-oc');
         Route::get('cotizaciones/export/aceptadas-totales-producto', [CotizacionListadoController::class, 'exportAceptadasTotalesPorProducto'])->name('cotizaciones.export.aceptadas-totales-producto');
         Route::get('cotizaciones/export/aceptadas-detalle-producto', [CotizacionListadoController::class, 'exportAceptadasDetallePorProducto'])->name('cotizaciones.export.aceptadas-detalle-producto');
-        Route::get('cotizaciones/export/aceptadas-sin-despacho', [CotizacionListadoController::class, 'exportAceptadasSinDespacho'])->name('cotizaciones.export.aceptadas-sin-despacho');
         Route::match(['get', 'post'], 'cotizaciones/nueva', [CotizacionController::class, 'create'])->name('cotizaciones.create');
         Route::get('cotizaciones/retomar', [CotizacionController::class, 'retomar'])->name('cotizaciones.retomar');
         Route::get('cotizaciones/carga-archivo', [CotizacionCargaArchivoController::class, 'index'])->name('cotizaciones.carga-archivo.index');
@@ -180,6 +179,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::post('compra-agil/resultados/reportes/productos-ganados/generar', [CompraAgilResultadosController::class, 'productosGanadosGenerar'])->name('compra-agil.resultados.reportes.productos-ganados.generar');
             Route::post('compra-agil/resultados/reportes/productos-ganados/generar-nota', [CompraAgilResultadosController::class, 'productosGanadosGenerarNota'])->name('compra-agil.resultados.reportes.productos-ganados.generar-nota');
             Route::post('compra-agil/resultados/reportes/productos-ganados/generar-alta-softland', [CompraAgilResultadosController::class, 'productosGanadosGenerarAltaSoftland'])->name('compra-agil.resultados.reportes.productos-ganados.generar-alta-softland');
+            Route::post('compra-agil/resultados/reportes/aceptadas-sin-despacho/generar', [CompraAgilResultadosController::class, 'aceptadasSinDespachoGenerar'])->name('compra-agil.resultados.reportes.aceptadas-sin-despacho.generar');
             Route::post('compra-agil/resultados/reportes/match-agile-maestro/generar', [CompraAgilResultadosController::class, 'matchAgileMaestroGenerar'])->name('compra-agil.resultados.reportes.match-agile-maestro.generar');
             Route::get('compra-agil/resultados/reportes/exportaciones/{jobId}/estado', [CompraAgilResultadosController::class, 'reporteExportEstado'])->name('compra-agil.resultados.reportes.exportaciones.estado');
             Route::get('compra-agil/resultados/reportes/exportaciones/{jobId}/descargar', [CompraAgilResultadosController::class, 'reporteExportDescargar'])->name('compra-agil.resultados.reportes.exportaciones.descargar');

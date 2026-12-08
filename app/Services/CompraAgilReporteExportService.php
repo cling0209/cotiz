@@ -20,6 +20,8 @@ class CompraAgilReporteExportService
 
     public const TYPE_MATCH_AGILE_MAESTRO = 'match_agile_maestro';
 
+    public const TYPE_ACEPTADAS_SIN_DESPACHO = 'aceptadas_sin_despacho';
+
     public const STATUS_QUEUED = 'queued';
 
     public const STATUS_PROCESSING = 'processing';
@@ -33,6 +35,7 @@ class CompraAgilReporteExportService
     public function __construct(
         protected NotaMpResultadosService $resultados,
         protected ProductosGanadosNotaSoftlandService $notaSoftlandProductos,
+        protected CotizacionListadoExportService $cotizacionListadoExport,
     ) {}
 
     /**
@@ -145,6 +148,8 @@ class CompraAgilReporteExportService
                 $rowCount = $this->generarTxtAltaProductosSoftland($jobId, $path, $filtros);
             } elseif ($type === self::TYPE_MATCH_AGILE_MAESTRO) {
                 $rowCount = $this->generarCsvMatchAgileMaestro($jobId, $path, $filtros);
+            } elseif ($type === self::TYPE_ACEPTADAS_SIN_DESPACHO) {
+                $rowCount = $this->generarCsvAceptadasSinDespacho($jobId, $path, $filtros);
             } else {
                 throw new RuntimeException('Tipo de reporte no soportado.');
             }
@@ -515,6 +520,34 @@ class CompraAgilReporteExportService
         return $lineas;
     }
 
+    /**
+     * @param  array<string, mixed>  $filtros
+     */
+    private function generarCsvAceptadasSinDespacho(string $jobId, string $path, array $filtros): int
+    {
+        $this->patch($jobId, [
+            'percent' => 35,
+            'detail' => 'Buscando aceptadas sin orden de envío…',
+        ]);
+
+        $out = fopen($path, 'w');
+        if ($out === false) {
+            throw new RuntimeException('No se pudo crear el archivo CSV.');
+        }
+
+        $total = $this->cotizacionListadoExport->escribirCsvAceptadasSinDespacho($out, $filtros);
+        fclose($out);
+
+        $this->patch($jobId, [
+            'percent' => 90,
+            'detail' => $total > 0
+                ? sprintf('Escribiendo CSV (%s filas)…', number_format($total, 0, '', '.'))
+                : 'Sin filas para los filtros…',
+        ]);
+
+        return $total;
+    }
+
     private function validarFiltrosProductosGanados(string $type, array $filtros): void
     {
         if (! in_array($type, [
@@ -522,6 +555,7 @@ class CompraAgilReporteExportService
             self::TYPE_PRODUCTOS_GANADOS_DETALLE,
             self::TYPE_PRODUCTOS_GANADOS_NOTA_SOFTLAND,
             self::TYPE_PRODUCTOS_GANADOS_ALTA_SOFTLAND,
+            self::TYPE_ACEPTADAS_SIN_DESPACHO,
         ], true)) {
             return;
         }
@@ -593,6 +627,7 @@ class CompraAgilReporteExportService
             self::TYPE_PRODUCTOS_GANADOS_NOTA_SOFTLAND,
             self::TYPE_PRODUCTOS_GANADOS_ALTA_SOFTLAND,
             self::TYPE_MATCH_AGILE_MAESTRO,
+            self::TYPE_ACEPTADAS_SIN_DESPACHO,
         ], true)) {
             throw new RuntimeException('Tipo de reporte no soportado.');
         }
@@ -611,6 +646,7 @@ class CompraAgilReporteExportService
                 .'_'.now()->format('YmdHis').'.TXT',
             self::TYPE_PRODUCTOS_GANADOS_ALTA_SOFTLAND => 'productos_softland_transferencia_'.now()->format('YmdHis').'.TXT',
             self::TYPE_MATCH_AGILE_MAESTRO => 'match_agile_maestro_'.now()->format('Ymd_His').'.csv',
+            self::TYPE_ACEPTADAS_SIN_DESPACHO => 'aceptadas_sin_despacho_'.now()->format('Ymd_His').'.csv',
             default => 'reporte_'.now()->format('Ymd_His').'.csv',
         };
     }

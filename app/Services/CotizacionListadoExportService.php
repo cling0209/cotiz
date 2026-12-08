@@ -228,103 +228,96 @@ class CotizacionListadoExportService
     }
 
     /**
-     * Aceptadas que aún no salieron a despacho: sin orden_envio
-     * (ni código Correos Chile ni recepción/Santiago en esa caja).
+     * Aceptadas sin salida a despacho (orden_envio vacío).
+     * Filtros de fecha al estilo Productos proveedor seleccionado:
+     * fecha_desde, fecha_hasta, tipo_fecha (cierre|publicacion|fecha_oc).
      *
-     * @param  array{fechadesde?: ?string, fechahasta?: ?string}  $filtros
+     * @param  resource  $out
+     * @param  array{fecha_desde?: ?string, fecha_hasta?: ?string, tipo_fecha?: ?string}  $filtros
      */
-    public function respuestaAceptadasSinDespachoCsv(array $filtros = []): StreamedResponse
+    public function escribirCsvAceptadasSinDespacho($out, array $filtros = []): int
     {
-        $nombre = 'aceptadas_sin_despacho_'.now()->format('d-m-Y_His').'.csv';
+        $this->escribirPrefijoExcelCsv($out);
+        $this->escribirFilaCsvExcel($out, [
+            'Nota',
+            'Fecha',
+            'N° OC',
+            'N° Cotización',
+            'Cliente',
+            'Región',
+            'Comuna',
+            'Dirección',
+            'Total',
+            'Ejecutivo',
+            'Orden de envío',
+            'Estado de entrega',
+            'Fecha de salida',
+            'Fecha de entrega',
+        ]);
 
-        return response()->streamDownload(function () use ($filtros) {
-            $out = fopen('php://output', 'w');
-            if ($out === false) {
-                return;
-            }
+        $query = DB::table('notas as n')
+            ->leftJoin('nota_mp_seguimientos as seg', 'seg.nronota', '=', 'n.nronota')
+            ->leftJoin('nota_despachos as d', 'd.nronota', '=', 'n.nronota')
+            ->leftJoinSub(
+                DB::table('notasdetalle')
+                    ->selectRaw('nronota, COALESCE(SUM(CAST(prod_valor AS BIGINT) * CAST(cantidad AS BIGINT)), 0) AS total')
+                    ->groupBy('nronota'),
+                'nd_tot',
+                'nd_tot.nronota',
+                '=',
+                'n.nronota'
+            )
+            ->whereRaw("LOWER(COALESCE(n.estado, '')) = 'aceptada'")
+            ->where(function ($q) {
+                $q->whereNull('d.nronota')
+                    ->orWhereNull('d.orden_envio')
+                    ->orWhereRaw("TRIM(COALESCE(d.orden_envio, '')) = ''");
+            });
 
-            $this->escribirPrefijoExcelCsv($out);
-            $this->escribirFilaCsvExcel($out, [
-                'Nota',
-                'Fecha',
-                'N° OC',
-                'N° Cotización',
-                'Cliente',
-                'Región',
-                'Comuna',
-                'Dirección',
-                'Total',
-                'Ejecutivo',
-                'Orden de envío',
-                'Estado de entrega',
-                'Fecha de salida',
-                'Fecha de entrega',
+        $this->aplicarFiltroFechaTipoProductosGanados($query, $filtros);
+
+        $rows = $query
+            ->orderByDesc('n.nronota')
+            ->limit(10000)
+            ->get([
+                'n.nronota',
+                'n.fecha',
+                'n.empresa',
+                'n.encargado',
+                'n.nombre_region',
+                'n.comuna',
+                'n.direccion_entrega',
+                'n.usuario',
+                DB::raw(self::SQL_OCOMPRA_EFECTIVA.' as orden_compra'),
+                DB::raw('COALESCE(nd_tot.total, 0) AS total'),
+                'd.orden_envio',
+                'd.estado_entrega',
+                'd.fecha_salida',
+                'd.fecha_entrega_real',
             ]);
 
-            $query = DB::table('notas as n')
-                ->leftJoin('nota_mp_seguimientos as seg', 'seg.nronota', '=', 'n.nronota')
-                ->leftJoin('nota_despachos as d', 'd.nronota', '=', 'n.nronota')
-                ->leftJoinSub(
-                    DB::table('notasdetalle')
-                        ->selectRaw('nronota, COALESCE(SUM(CAST(prod_valor AS BIGINT) * CAST(cantidad AS BIGINT)), 0) AS total')
-                        ->groupBy('nronota'),
-                    'nd_tot',
-                    'nd_tot.nronota',
-                    '=',
-                    'n.nronota'
-                )
-                ->whereRaw("LOWER(COALESCE(n.estado, '')) = 'aceptada'")
-                ->where(function ($q) {
-                    $q->whereNull('d.nronota')
-                        ->orWhereNull('d.orden_envio')
-                        ->orWhereRaw("TRIM(COALESCE(d.orden_envio, '')) = ''");
-                });
+        $written = 0;
+        foreach ($rows as $row) {
+            $this->escribirFilaCsvExcel($out, [
+                $row->nronota,
+                $row->fecha ? date('d/m/Y', strtotime((string) $row->fecha)) : '',
+                $row->orden_compra ?? '',
+                $row->encargado ?? '',
+                $row->empresa ?? '',
+                $row->nombre_region ?? '',
+                $row->comuna ?? '',
+                $row->direccion_entrega ?? '',
+                (int) $row->total,
+                $row->usuario ?? '',
+                $row->orden_envio ?? '',
+                $row->estado_entrega ?? '',
+                $row->fecha_salida ? date('d/m/Y', strtotime((string) $row->fecha_salida)) : '',
+                $row->fecha_entrega_real ? date('d/m/Y', strtotime((string) $row->fecha_entrega_real)) : '',
+            ]);
+            $written++;
+        }
 
-            $this->aplicarFiltroFechaListado($query, $filtros);
-
-            $rows = $query
-                ->orderByDesc('n.nronota')
-                ->limit(10000)
-                ->get([
-                    'n.nronota',
-                    'n.fecha',
-                    'n.empresa',
-                    'n.encargado',
-                    'n.nombre_region',
-                    'n.comuna',
-                    'n.direccion_entrega',
-                    'n.usuario',
-                    DB::raw(self::SQL_OCOMPRA_EFECTIVA.' as orden_compra'),
-                    DB::raw('COALESCE(nd_tot.total, 0) AS total'),
-                    'd.orden_envio',
-                    'd.estado_entrega',
-                    'd.fecha_salida',
-                    'd.fecha_entrega_real',
-                ]);
-
-            foreach ($rows as $row) {
-                $this->escribirFilaCsvExcel($out, [
-                    $row->nronota,
-                    $row->fecha ? date('d/m/Y', strtotime((string) $row->fecha)) : '',
-                    $row->orden_compra ?? '',
-                    $row->encargado ?? '',
-                    $row->empresa ?? '',
-                    $row->nombre_region ?? '',
-                    $row->comuna ?? '',
-                    $row->direccion_entrega ?? '',
-                    (int) $row->total,
-                    $row->usuario ?? '',
-                    $row->orden_envio ?? '',
-                    $row->estado_entrega ?? '',
-                    $row->fecha_salida ? date('d/m/Y', strtotime((string) $row->fecha_salida)) : '',
-                    $row->fecha_entrega_real ? date('d/m/Y', strtotime((string) $row->fecha_entrega_real)) : '',
-                ]);
-            }
-
-            fclose($out);
-        }, $nombre, [
-            'Content-Type' => 'text/csv; charset=Windows-1252',
-        ]);
+        return $written;
     }
 
     /**
@@ -914,6 +907,54 @@ class CotizacionListadoExportService
         }
         if ($hasta !== '') {
             $query->whereRaw("DATE({$fechaEfectiva}) <= ?", [$hasta]);
+        }
+    }
+
+    /**
+     * Fechas del bloque Productos proveedor seleccionado (alias seg = nota_mp_seguimientos).
+     *
+     * @param  \Illuminate\Database\Query\Builder  $query
+     * @param  array{fecha_desde?: ?string, fecha_hasta?: ?string, tipo_fecha?: ?string}  $filtros
+     */
+    private function aplicarFiltroFechaTipoProductosGanados($query, array $filtros): void
+    {
+        $tipo = strtolower(trim((string) ($filtros['tipo_fecha'] ?? 'cierre')));
+        $desdeRaw = trim((string) ($filtros['fecha_desde'] ?? ''));
+        $hastaRaw = trim((string) ($filtros['fecha_hasta'] ?? ''));
+        $desde = $desdeRaw !== '' ? $desdeRaw.' 00:00:00' : null;
+        $hasta = $hastaRaw !== '' ? $hastaRaw.' 23:59:59' : null;
+
+        if ($tipo === 'publicacion') {
+            if ($desde !== null) {
+                $query->where('seg.fecha_publicacion', '>=', $desde);
+            }
+            if ($hasta !== null) {
+                $query->where('seg.fecha_publicacion', '<=', $hasta);
+            }
+
+            return;
+        }
+
+        if ($tipo === 'fecha_oc') {
+            $exprOc = DB::connection()->getDriverName() === 'pgsql'
+                ? 'COALESCE(n.fecha_envio_oc::timestamp, seg.oc_fecha_envio)'
+                : 'COALESCE(n.fecha_envio_oc, seg.oc_fecha_envio)';
+            if ($desde !== null) {
+                $query->whereRaw("{$exprOc} >= ?", [$desde]);
+            }
+            if ($hasta !== null) {
+                $query->whereRaw("{$exprOc} <= ?", [$hasta]);
+            }
+
+            return;
+        }
+
+        $exprCierre = 'COALESCE(seg.fecha_cierre, seg.fecha_cierre_segundo_llamado, seg.fecha_cierre_primer_llamado)';
+        if ($desde !== null) {
+            $query->whereRaw("{$exprCierre} >= ?", [$desde]);
+        }
+        if ($hasta !== null) {
+            $query->whereRaw("{$exprCierre} <= ?", [$hasta]);
         }
     }
 

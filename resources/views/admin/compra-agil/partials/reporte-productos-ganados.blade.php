@@ -69,11 +69,16 @@
                         title="Mismos productos del resumen; formato TXT de alta Softland (como Descargar sin c&oacute;digo Softland)">
                     <i class="bi bi-box-seam"></i> Generar productos Softland
                 </button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="btn-reporte-pg-aceptadas-sin-despacho"
+                        title="Cotizaciones aceptadas sin orden de env&iacute;o (sin c&oacute;digo Correos Chile ni recepci&oacute;n Santiago). Usa las fechas del formulario.">
+                    <i class="bi bi-truck"></i> Aceptadas sin despacho
+                </button>
             </div>
         </form>
         <p class="small text-muted mb-0 mt-2" id="pg-columnas-desc">
             <strong>Resumen:</strong> código y nombre del maestro, proveedor, cantidad y monto acumulados por producto.
             <strong>Detalle:</strong> número de nota, cotización, orden de compra (O.Compra), producto maestro, producto Agile (MP), cantidad, valor y total por línea.
+            <strong>Aceptadas sin despacho:</strong> aceptadas sin orden de envío; filtra por el tipo de fecha elegido (cierre, publicación u O/C).
         </p>
 
         <div class="d-none mt-3" id="reporte-pg-progreso-wrap">
@@ -170,6 +175,7 @@
         generar: @json(route('admin.compra-agil.resultados.reportes.productos-ganados.generar')),
         generarNota: @json(route('admin.compra-agil.resultados.reportes.productos-ganados.generar-nota')),
         generarAltaSoftland: @json(route('admin.compra-agil.resultados.reportes.productos-ganados.generar-alta-softland')),
+        generarSinDespacho: @json(route('admin.compra-agil.resultados.reportes.aceptadas-sin-despacho.generar')),
         estado: @json(route('admin.compra-agil.resultados.reportes.exportaciones.estado', ['jobId' => '__JOB__'])),
     };
 
@@ -277,10 +283,13 @@
                 downloadLink.href = data.download_url;
                 downloadLink.textContent = data.filename || (esTxt ? 'Descargar TXT' : 'Descargar CSV');
                 listo.classList.remove('d-none');
+                const esSinDespacho = fname.indexOf('ACEPTADAS_SIN_DESPACHO') !== -1;
                 if ((data.row_count ?? 0) === 0) {
                     vacio.textContent = esTxt
                         ? 'No hay productos exportables para los filtros (revise fechas/proveedor o códigos Softland).'
-                        : 'No hay productos para los filtros aplicados (seguimiento Cerrada y proveedor seleccionado).';
+                        : (esSinDespacho
+                            ? 'No hay aceptadas sin despacho para las fechas aplicadas.'
+                            : 'No hay productos para los filtros aplicados (seguimiento Cerrada y proveedor seleccionado).');
                     vacio.classList.remove('d-none');
                     if (listoTexto) {
                         listoTexto.textContent = esAltaProductos
@@ -290,7 +299,7 @@
                 } else if (listoTexto) {
                     listoTexto.textContent = esAltaProductos
                         ? 'TXT productos Softland listo:'
-                        : (esNota ? 'Nota Softland lista:' : 'Reporte listo:');
+                        : (esNota ? 'Nota Softland lista:' : (esSinDespacho ? 'Aceptadas sin despacho listo:' : 'Reporte listo:'));
                 }
                 downloadLink.addEventListener('click', function onDownload() {
                     setTimeout(function () {
@@ -393,6 +402,7 @@
 
     const btnGenerarNota = document.getElementById('btn-reporte-pg-generar-nota');
     const btnGenerarAlta = document.getElementById('btn-reporte-pg-generar-alta-softland');
+    const btnSinDespacho = document.getElementById('btn-reporte-pg-aceptadas-sin-despacho');
     const modalNotaEl = document.getElementById('modal-pg-generar-nota');
     const modalAltaEl = document.getElementById('modal-pg-generar-alta-softland');
     const inputNotaNumero = document.getElementById('pg-nota-numero');
@@ -409,9 +419,19 @@
         if (btnGenerar) btnGenerar.disabled = busy;
         if (btnGenerarNota) btnGenerarNota.disabled = busy;
         if (btnGenerarAlta) btnGenerarAlta.disabled = busy;
+        if (btnSinDespacho) btnSinDespacho.disabled = busy;
         if (btnNotaConfirmar) btnNotaConfirmar.disabled = busy;
         if (btnAltaConfirmar) btnAltaConfirmar.disabled = busy;
     }
+
+    btnSinDespacho?.addEventListener('click', async function () {
+        if (!form) return;
+        await iniciarExportacion(urls.generarSinDespacho, {
+            fecha_desde: form.fecha_desde.value,
+            fecha_hasta: form.fecha_hasta.value,
+            tipo_fecha: tipoFechaSeleccionado(),
+        }, 'Buscando aceptadas sin despacho…').catch(function () { /* error ya mostrado */ });
+    });
 
     function showNotaModalError(message) {
         if (!notaModalError) return;
