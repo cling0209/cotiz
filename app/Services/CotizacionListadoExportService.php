@@ -228,6 +228,106 @@ class CotizacionListadoExportService
     }
 
     /**
+     * Aceptadas que aún no salieron a despacho: sin orden_envio
+     * (ni código Correos Chile ni recepción/Santiago en esa caja).
+     *
+     * @param  array{fechadesde?: ?string, fechahasta?: ?string}  $filtros
+     */
+    public function respuestaAceptadasSinDespachoCsv(array $filtros = []): StreamedResponse
+    {
+        $nombre = 'aceptadas_sin_despacho_'.now()->format('d-m-Y_His').'.csv';
+
+        return response()->streamDownload(function () use ($filtros) {
+            $out = fopen('php://output', 'w');
+            if ($out === false) {
+                return;
+            }
+
+            $this->escribirPrefijoExcelCsv($out);
+            $this->escribirFilaCsvExcel($out, [
+                'Nota',
+                'Fecha',
+                'N° OC',
+                'N° Cotización',
+                'Cliente',
+                'Región',
+                'Comuna',
+                'Dirección',
+                'Total',
+                'Ejecutivo',
+                'Orden de envío',
+                'Estado de entrega',
+                'Fecha de salida',
+                'Fecha de entrega',
+            ]);
+
+            $query = DB::table('notas as n')
+                ->leftJoin('nota_mp_seguimientos as seg', 'seg.nronota', '=', 'n.nronota')
+                ->leftJoin('nota_despachos as d', 'd.nronota', '=', 'n.nronota')
+                ->leftJoinSub(
+                    DB::table('notasdetalle')
+                        ->selectRaw('nronota, COALESCE(SUM(CAST(prod_valor AS BIGINT) * CAST(cantidad AS BIGINT)), 0) AS total')
+                        ->groupBy('nronota'),
+                    'nd_tot',
+                    'nd_tot.nronota',
+                    '=',
+                    'n.nronota'
+                )
+                ->whereRaw("LOWER(COALESCE(n.estado, '')) = 'aceptada'")
+                ->where(function ($q) {
+                    $q->whereNull('d.nronota')
+                        ->orWhereNull('d.orden_envio')
+                        ->orWhereRaw("TRIM(COALESCE(d.orden_envio, '')) = ''");
+                });
+
+            $this->aplicarFiltroFechaListado($query, $filtros);
+
+            $rows = $query
+                ->orderByDesc('n.nronota')
+                ->limit(10000)
+                ->get([
+                    'n.nronota',
+                    'n.fecha',
+                    'n.empresa',
+                    'n.encargado',
+                    'n.nombre_region',
+                    'n.comuna',
+                    'n.direccion_entrega',
+                    'n.usuario',
+                    DB::raw(self::SQL_OCOMPRA_EFECTIVA.' as orden_compra'),
+                    DB::raw('COALESCE(nd_tot.total, 0) AS total'),
+                    'd.orden_envio',
+                    'd.estado_entrega',
+                    'd.fecha_salida',
+                    'd.fecha_entrega_real',
+                ]);
+
+            foreach ($rows as $row) {
+                $this->escribirFilaCsvExcel($out, [
+                    $row->nronota,
+                    $row->fecha ? date('d/m/Y', strtotime((string) $row->fecha)) : '',
+                    $row->orden_compra ?? '',
+                    $row->encargado ?? '',
+                    $row->empresa ?? '',
+                    $row->nombre_region ?? '',
+                    $row->comuna ?? '',
+                    $row->direccion_entrega ?? '',
+                    (int) $row->total,
+                    $row->usuario ?? '',
+                    $row->orden_envio ?? '',
+                    $row->estado_entrega ?? '',
+                    $row->fecha_salida ? date('d/m/Y', strtotime((string) $row->fecha_salida)) : '',
+                    $row->fecha_entrega_real ? date('d/m/Y', strtotime((string) $row->fecha_entrega_real)) : '',
+                ]);
+            }
+
+            fclose($out);
+        }, $nombre, [
+            'Content-Type' => 'text/csv; charset=Windows-1252',
+        ]);
+    }
+
+    /**
      * Reporte operativo tipo OC_ENERO: aceptadas + despacho.
      * Superadmin une filas locales + sitio par (REICOL y ROMULO).
      *

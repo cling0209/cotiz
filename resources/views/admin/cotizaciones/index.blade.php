@@ -421,6 +421,10 @@ $filtros,
                     title="Detalle por línea de producto de cotizaciones aceptadas (según fechas del listado)">
                     Descargar aceptadas detalle por producto
                 </a>
+                <a href="{{ route('admin.cotizaciones.export.aceptadas-sin-despacho', $exportFechaQuery) }}" class="btn btn-secondary btn-sm" data-no-loader
+                    title="Aceptadas sin orden de envío (sin código Correos Chile ni recepción Santiago)">
+                    Descargar aceptadas sin despacho
+                </a>
             </div>
             <div class="d-flex flex-column align-items-end gap-2 mt-2">
                 <div id="export-despachos-oc-progreso-wrap" class="d-none w-100" style="max-width: 22rem;">

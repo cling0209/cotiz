@@ -262,6 +262,15 @@ class CotizacionListadoController extends Controller
         return $this->exportService->respuestaDespachosOcCsv($this->filtrosFechaExport($request));
     }
 
+    public function exportAceptadasSinDespacho(Request $request): StreamedResponse
+    {
+        if (! $this->listadoService->puedeGestionar($request->user())) {
+            abort(403);
+        }
+
+        return $this->exportService->respuestaAceptadasSinDespachoCsv($this->filtrosFechaExport($request));
+    }
+
     public function exportAceptadasTotalesPorProducto(Request $request): StreamedResponse
     {
         if (! $this->listadoService->puedeGestionar($request->user())) {
