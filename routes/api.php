@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AceptadasSinDespachoApiController;
 use App\Http\Controllers\Api\V1\AgileController;
 use App\Http\Controllers\Api\V1\DespachosOcApiController;
 use App\Http\Controllers\Api\V1\MaeprodFraseApiController;
@@ -28,6 +29,9 @@ Route::prefix('v1')->group(function () {
         ->middleware('nota.basic');
 
     Route::get('/despachos-oc', [DespachosOcApiController::class, 'index'])
+        ->middleware('nota.basic');
+
+    Route::get('/aceptadas-sin-despacho', [AceptadasSinDespachoApiController::class, 'index'])
         ->middleware('nota.basic');
 
     Route::post('/usuario', [UserApiController::class, 'store'])
@@ -60,6 +64,9 @@ Route::post('/nota-consulta', [NotaConsultaApiController::class, 'store'])
     ->middleware('nota.basic');
 
 Route::get('/despachos-oc', [DespachosOcApiController::class, 'index'])
+    ->middleware('nota.basic');
+
+Route::get('/aceptadas-sin-despacho', [AceptadasSinDespachoApiController::class, 'index'])
     ->middleware('nota.basic');
 
 Route::post('/usuario', [UserApiController::class, 'store'])

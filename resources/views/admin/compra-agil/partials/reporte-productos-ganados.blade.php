@@ -70,7 +70,7 @@
                     <i class="bi bi-box-seam"></i> Generar productos Softland
                 </button>
                 <button type="button" class="btn btn-outline-secondary btn-sm" id="btn-reporte-pg-aceptadas-sin-despacho"
-                        title="Cotizaciones aceptadas sin orden de env&iacute;o (sin c&oacute;digo Correos Chile ni recepci&oacute;n Santiago). Usa las fechas del formulario.">
+                        title="Aceptadas sin orden de env&iacute;o de Reicol y R&oacute;mulo (columna Sitio). Usa las fechas del formulario; puede tardar si el otro sitio est&aacute; dormido.">
                     <i class="bi bi-truck"></i> Aceptadas sin despacho
                 </button>
             </div>
@@ -78,7 +78,7 @@
         <p class="small text-muted mb-0 mt-2" id="pg-columnas-desc">
             <strong>Resumen:</strong> código y nombre del maestro, proveedor, cantidad y monto acumulados por producto.
             <strong>Detalle:</strong> número de nota, cotización, orden de compra (O.Compra), producto maestro, producto Agile (MP), cantidad, valor y total por línea.
-            <strong>Aceptadas sin despacho:</strong> aceptadas sin orden de envío; filtra por el tipo de fecha elegido (cierre, publicación u O/C).
+            <strong>Aceptadas sin despacho:</strong> une Reicol y Rómulo (columna Sitio); aceptadas sin orden de envío; filtra por el tipo de fecha elegido (cierre, publicación u O/C).
         </p>
 
         <div class="d-none mt-3" id="reporte-pg-progreso-wrap">
@@ -430,7 +430,7 @@
             fecha_desde: form.fecha_desde.value,
             fecha_hasta: form.fecha_hasta.value,
             tipo_fecha: tipoFechaSeleccionado(),
-        }, 'Buscando aceptadas sin despacho…').catch(function () { /* error ya mostrado */ });
+        }, 'Consultando Reicol y Rómulo…').catch(function () { /* error ya mostrado */ });
     });
 
     function showNotaModalError(message) {

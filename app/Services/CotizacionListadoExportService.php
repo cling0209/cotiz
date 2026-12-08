@@ -229,8 +229,8 @@ class CotizacionListadoExportService
 
     /**
      * Aceptadas sin salida a despacho (orden_envio vacío).
-     * Filtros de fecha al estilo Productos proveedor seleccionado:
-     * fecha_desde, fecha_hasta, tipo_fecha (cierre|publicacion|fecha_oc).
+     * Une local + sitio par (REICOL y ROMULO) con columna Sitio.
+     * Filtros: fecha_desde, fecha_hasta, tipo_fecha (cierre|publicacion|fecha_oc).
      *
      * @param  resource  $out
      * @param  array{fecha_desde?: ?string, fecha_hasta?: ?string, tipo_fecha?: ?string}  $filtros
@@ -238,7 +238,62 @@ class CotizacionListadoExportService
     public function escribirCsvAceptadasSinDespacho($out, array $filtros = []): int
     {
         $this->escribirPrefijoExcelCsv($out);
-        $this->escribirFilaCsvExcel($out, [
+        $this->escribirFilaCsvExcel($out, $this->encabezadosAceptadasSinDespacho());
+
+        $filas = $this->filasAceptadasSinDespachoCombinadas($filtros);
+        foreach ($filas as $fila) {
+            $this->escribirFilaCsvExcel($out, $fila);
+        }
+
+        return count($filas);
+    }
+
+    /**
+     * Filas locales (sin consultar el par). Usado por API peer-to-peer.
+     *
+     * @param  array{fecha_desde?: ?string, fecha_hasta?: ?string, tipo_fecha?: ?string}  $filtros
+     * @return list<list<mixed>>
+     */
+    public function filasAceptadasSinDespachoLocal(array $filtros = []): array
+    {
+        return $this->mapearFilasAceptadasSinDespacho(
+            $this->consultarAceptadasSinDespachoLocal($filtros),
+            $this->etiquetaEmpresaReporte()
+        );
+    }
+
+    /**
+     * Local + sitio par (si hay URL/credenciales).
+     *
+     * @param  array{fecha_desde?: ?string, fecha_hasta?: ?string, tipo_fecha?: ?string}  $filtros
+     * @return list<list<mixed>>
+     */
+    public function filasAceptadasSinDespachoCombinadas(array $filtros = []): array
+    {
+        $local = $this->filasAceptadasSinDespachoLocal($filtros);
+        $par = $this->filasAceptadasSinDespachoDesdePar($filtros);
+        $todas = array_merge($local, $par);
+
+        usort($todas, static function (array $a, array $b): int {
+            $ta = self::timestampOrdenFechaCsv((string) ($a[2] ?? ''));
+            $tb = self::timestampOrdenFechaCsv((string) ($b[2] ?? ''));
+            if ($ta !== $tb) {
+                return $tb <=> $ta;
+            }
+
+            return ((int) ($b[1] ?? 0)) <=> ((int) ($a[1] ?? 0));
+        });
+
+        return array_slice($todas, 0, 10000);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function encabezadosAceptadasSinDespacho(): array
+    {
+        return [
+            'Sitio',
             'Nota',
             'Fecha',
             'N° OC',
@@ -253,8 +308,15 @@ class CotizacionListadoExportService
             'Estado de entrega',
             'Fecha de salida',
             'Fecha de entrega',
-        ]);
+        ];
+    }
 
+    /**
+     * @param  array{fecha_desde?: ?string, fecha_hasta?: ?string, tipo_fecha?: ?string}  $filtros
+     * @return Collection<int, object>
+     */
+    private function consultarAceptadasSinDespachoLocal(array $filtros): Collection
+    {
         $query = DB::table('notas as n')
             ->leftJoin('nota_mp_seguimientos as seg', 'seg.nronota', '=', 'n.nronota')
             ->leftJoin('nota_despachos as d', 'd.nronota', '=', 'n.nronota')
@@ -276,7 +338,7 @@ class CotizacionListadoExportService
 
         $this->aplicarFiltroFechaTipoProductosGanados($query, $filtros);
 
-        $rows = $query
+        return $query
             ->orderByDesc('n.nronota')
             ->limit(10000)
             ->get([
@@ -295,10 +357,18 @@ class CotizacionListadoExportService
                 'd.fecha_salida',
                 'd.fecha_entrega_real',
             ]);
+    }
 
-        $written = 0;
+    /**
+     * @param  Collection<int, object>  $rows
+     * @return list<list<mixed>>
+     */
+    private function mapearFilasAceptadasSinDespacho(Collection $rows, string $sitio): array
+    {
+        $filas = [];
         foreach ($rows as $row) {
-            $this->escribirFilaCsvExcel($out, [
+            $filas[] = [
+                $sitio,
                 $row->nronota,
                 $row->fecha ? date('d/m/Y', strtotime((string) $row->fecha)) : '',
                 $row->orden_compra ?? '',
@@ -313,11 +383,109 @@ class CotizacionListadoExportService
                 $row->estado_entrega ?? '',
                 $row->fecha_salida ? date('d/m/Y', strtotime((string) $row->fecha_salida)) : '',
                 $row->fecha_entrega_real ? date('d/m/Y', strtotime((string) $row->fecha_entrega_real)) : '',
-            ]);
-            $written++;
+            ];
         }
 
-        return $written;
+        return $filas;
+    }
+
+    /**
+     * @param  array{fecha_desde?: ?string, fecha_hasta?: ?string, tipo_fecha?: ?string}  $filtros
+     * @return list<list<mixed>>
+     */
+    private function filasAceptadasSinDespachoDesdePar(array $filtros): array
+    {
+        $url = CotizInstanciaPar::urlAceptadasSinDespacho();
+        $user = trim((string) config('cotiz.api_nota.user', ''));
+        $password = (string) config('cotiz.api_nota.password', '');
+
+        if ($url === '' || $user === '' || $password === '') {
+            return [];
+        }
+
+        $query = array_filter([
+            'fecha_desde' => $filtros['fecha_desde'] ?? null,
+            'fecha_hasta' => $filtros['fecha_hasta'] ?? null,
+            'tipo_fecha' => $filtros['tipo_fecha'] ?? null,
+        ], static fn ($v) => $v !== null && $v !== '');
+
+        $this->despertarSitioParDespachos();
+
+        $maxIntentos = min(12, max(1, (int) config('cotiz.api_nota.consulta_par_max_intentos', 30)));
+        $espera = max(1, (int) config('cotiz.api_nota.consulta_par_espera_segundos', 5));
+        $timeout = max(20, (int) config('cotiz.api_nota.consulta_par_timeout', 15));
+
+        for ($intento = 1; $intento <= $maxIntentos; $intento++) {
+            try {
+                $response = Http::timeout($timeout)
+                    ->withBasicAuth($user, $password)
+                    ->acceptJson()
+                    ->get($url, $query);
+
+                if ($response->successful()) {
+                    $data = $response->json();
+                    if (! is_array($data) || ($data['resultado'] ?? '') !== 'OK') {
+                        Log::warning('Aceptadas sin despacho par: respuesta inválida', [
+                            'url' => $url,
+                            'intento' => $intento,
+                            'status' => $response->status(),
+                        ]);
+
+                        return [];
+                    }
+
+                    $filas = $data['filas'] ?? [];
+                    if (! is_array($filas)) {
+                        return [];
+                    }
+
+                    $empresaPar = strtoupper(trim((string) ($data['empresa'] ?? '')));
+                    $out = [];
+                    foreach ($filas as $fila) {
+                        if (! is_array($fila) || $fila === []) {
+                            continue;
+                        }
+                        if ($empresaPar !== '' && isset($fila[0])) {
+                            $fila[0] = $empresaPar;
+                        }
+                        $out[] = array_values($fila);
+                    }
+
+                    return $out;
+                }
+
+                if (in_array($response->status(), [401, 403], true)) {
+                    Log::warning('Aceptadas sin despacho par: auth fallida', [
+                        'url' => $url,
+                        'status' => $response->status(),
+                    ]);
+
+                    return [];
+                }
+
+                Log::info('Aceptadas sin despacho par: sitio no listo, reintento', [
+                    'url' => $url,
+                    'status' => $response->status(),
+                    'intento' => $intento,
+                ]);
+                $this->despertarSitioParDespachos();
+            } catch (\Throwable $e) {
+                Log::info('Aceptadas sin despacho par: excepción, reintento', [
+                    'url' => $url,
+                    'intento' => $intento,
+                    'message' => $e->getMessage(),
+                ]);
+                $this->despertarSitioParDespachos();
+            }
+
+            if ($intento < $maxIntentos) {
+                sleep($espera);
+            }
+        }
+
+        Log::warning('Aceptadas sin despacho par: sin datos tras reintentos', ['url' => $url]);
+
+        return [];
     }
 
     /**

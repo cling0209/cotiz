@@ -527,7 +527,7 @@ class CompraAgilReporteExportService
     {
         $this->patch($jobId, [
             'percent' => 35,
-            'detail' => 'Buscando aceptadas sin orden de envío…',
+            'detail' => 'Consultando Reicol y Rómulo (aceptadas sin despacho)…',
         ]);
 
         $out = fopen($path, 'w');

@@ -94,6 +94,14 @@ class CotizInstanciaPar
         return $base ? rtrim($base, '/').'/api/v1/despachos-oc' : '';
     }
 
+    /** Aceptadas sin despacho del sitio par (JSON filas locales). */
+    public static function urlAceptadasSinDespacho(): string
+    {
+        $base = self::basePar();
+
+        return $base ? rtrim($base, '/').'/api/v1/aceptadas-sin-despacho' : '';
+    }
+
     /** Health check Render (/up) para despertar el sitio par dormido. */
     public static function urlDespertarSitioPar(): string
     {
