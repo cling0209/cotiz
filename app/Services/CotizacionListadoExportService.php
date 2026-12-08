@@ -295,7 +295,8 @@ class CotizacionListadoExportService
         return [
             'Sitio',
             'Nota',
-            'Fecha',
+            'Fecha nota',
+            'Fecha OC',
             'N° OC',
             'N° Cotización',
             'Cliente',
@@ -338,12 +339,17 @@ class CotizacionListadoExportService
 
         $this->aplicarFiltroFechaTipoProductosGanados($query, $filtros);
 
+        $exprFechaOc = DB::connection()->getDriverName() === 'pgsql'
+            ? 'COALESCE(n.fecha_envio_oc::timestamp, seg.oc_fecha_envio)'
+            : 'COALESCE(n.fecha_envio_oc, seg.oc_fecha_envio)';
+
         return $query
             ->orderByDesc('n.nronota')
             ->limit(10000)
             ->get([
                 'n.nronota',
                 'n.fecha',
+                DB::raw("{$exprFechaOc} as fecha_oc"),
                 'n.empresa',
                 'n.encargado',
                 'n.nombre_region',
@@ -371,6 +377,7 @@ class CotizacionListadoExportService
                 $sitio,
                 $row->nronota,
                 $row->fecha ? date('d/m/Y', strtotime((string) $row->fecha)) : '',
+                $row->fecha_oc ? date('d/m/Y', strtotime((string) $row->fecha_oc)) : '',
                 $row->orden_compra ?? '',
                 $row->encargado ?? '',
                 $row->empresa ?? '',
