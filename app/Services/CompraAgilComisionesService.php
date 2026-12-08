@@ -268,10 +268,11 @@ class CompraAgilComisionesService
                 'Descripción Agile (MP)',
                 'Obs. interna',
                 'Obs. cliente',
-                'Precio costo',
-                'Precio unitario',
                 'Cantidad',
-                'Total venta línea',
+                'Precio costo',
+                'Total costo',
+                'Precio unitario',
+                'Total venta',
                 'Costo real línea',
                 'Cuenta en comisión',
                 'Excluido',
@@ -302,7 +303,7 @@ class CompraAgilComisionesService
                 $lineas = ($fila->seguimiento->nota?->detalle ?? collect())->sortBy('orden');
 
                 if ($lineas->isEmpty()) {
-                    $this->escribirFilaCsvExcel($out, array_merge($cabecera, array_fill(0, 18, '')));
+                    $this->escribirFilaCsvExcel($out, array_merge($cabecera, array_fill(0, 19, '')));
 
                     continue;
                 }
@@ -341,9 +342,11 @@ class CompraAgilComisionesService
             $descripcionMaestro = $nombreProducto !== '' ? $nombreProducto : $descripcionAgile;
         }
 
-        $cantidad = (int) $linea->cantidad;
+        $cantidad = max(0, (int) $linea->cantidad);
         $precioUnitario = (int) $linea->prod_valor;
         $precioCosto = (int) ($linea->prod_valor_costo ?? 0);
+        $totalCosto = $precioCosto * $cantidad;
+        $totalVenta = $precioUnitario * $cantidad;
         $montos = $this->montosLineaComision($linea, $producto, $factor);
         $cuentaEnComision = ! $montos['excluida'];
 
@@ -355,10 +358,11 @@ class CompraAgilComisionesService
             $descripcionAgile,
             trim((string) ($linea->observacion ?? '')),
             trim((string) ($linea->observacion_cliente ?? '')),
-            $precioCosto,
-            $precioUnitario,
             $cantidad,
-            $precioUnitario * $cantidad,
+            $precioCosto,
+            $totalCosto,
+            $precioUnitario,
+            $totalVenta,
             $cuentaEnComision ? $montos['costo_real'] : 0,
             $cuentaEnComision ? 'Sí' : 'No',
             ! empty($linea->excluir_comision) ? 'Sí' : 'No',
