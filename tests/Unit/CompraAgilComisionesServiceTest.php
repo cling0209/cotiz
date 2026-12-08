@@ -106,6 +106,54 @@ class CompraAgilComisionesServiceTest extends TestCase
     }
 
     #[Test]
+    public function comision_a_pagar_es_porcentaje_de_utilidad_real(): void
+    {
+        config([
+            'cotiz.comisiones.factor_base' => 1.2,
+            'cotiz.comisiones.porcentaje' => 0.20,
+        ]);
+
+        $service = app(CompraAgilComisionesService::class);
+        $ref = new \ReflectionClass($service);
+        $montosNota = $ref->getMethod('montosNotaComision');
+        $montosNota->setAccessible(true);
+        $utilidadReal = $ref->getMethod('montosUtilidadReal');
+        $utilidadReal->setAccessible(true);
+
+        $lineas = collect([
+            new \App\Models\NotaDetalle([
+                'prod_item' => 'PROD1',
+                'prod_valor' => 1551176,
+                'prod_valor_costo' => 1271456,
+                'cantidad' => 1,
+                'excluir_comision' => false,
+                'envio_dex_unitario' => 0,
+            ]),
+            new \App\Models\NotaDetalle([
+                'prod_item' => 'EXCL',
+                'prod_valor' => 5000,
+                'prod_valor_costo' => 4000,
+                'cantidad' => 1,
+                'excluir_comision' => true,
+            ]),
+        ]);
+
+        $con14 = $montosNota->invoke($service, $lineas, 1.22, 14.0);
+        $this->assertSame(1271456, $con14['costo_real']);
+        $this->assertSame(1525747, $con14['venta_sin_flete']);
+        $this->assertSame(254291, $con14['utilidad_real']);
+        $this->assertSame(35601, $con14['comision_a_pagar']);
+
+        $con20 = $montosNota->invoke($service, $lineas, 1.22, null);
+        $this->assertSame(50858, $con20['comision_a_pagar']);
+
+        $adan = $utilidadReal->invoke($service, 13489864, null);
+        $this->assertSame(16187837, $adan['venta_sin_flete']);
+        $this->assertSame(2697973, $adan['utilidad_real']);
+        $this->assertSame(539595, $adan['comision_a_pagar']);
+    }
+
+    #[Test]
     public function ganada_igual_productos_proveedor_sin_exigir_oc(): void
     {
         config([
@@ -464,6 +512,10 @@ class CompraAgilComisionesServiceTest extends TestCase
         $this->assertSame(1846, $ganada->venta_12);
         $this->assertSame(308, $ganada->utilidad);
         $this->assertSame(62, $ganada->comision_20);
+        $this->assertSame(1000, $ganada->costo_real);
+        $this->assertSame(1200, $ganada->venta_sin_flete);
+        $this->assertSame(200, $ganada->utilidad_real);
+        $this->assertSame(40, $ganada->comision_a_pagar);
 
         // RUT propio sin oferta seleccionada: no es ganada (igual productos).
         $soloRut = $enriquecer->invoke($service, $armar('76.111.111-1'));
@@ -477,6 +529,10 @@ class CompraAgilComisionesServiceTest extends TestCase
         $this->assertSame(0, $ajena->venta_12);
         $this->assertSame(0, $ajena->utilidad);
         $this->assertSame(0, $ajena->comision_20);
+        $this->assertSame(0, $ajena->costo_real);
+        $this->assertSame(0, $ajena->venta_sin_flete);
+        $this->assertSame(0, $ajena->utilidad_real);
+        $this->assertSame(0, $ajena->comision_a_pagar);
     }
 
     #[Test]
