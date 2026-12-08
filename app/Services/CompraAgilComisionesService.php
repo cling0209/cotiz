@@ -130,6 +130,7 @@ class CompraAgilComisionesService
                     'costo' => (int) $ganadas->sum('costo'),
                     'venta' => (int) $ganadas->sum('venta'),
                     'venta_12' => (int) $ganadas->sum('venta_12'),
+                    'flete' => (int) $ganadas->sum('flete'),
                     'venta_sin_flete' => (int) $ganadas->sum('venta_sin_flete'),
                     'costo_real' => (int) $ganadas->sum('costo_real'),
                     'utilidad_real' => (int) $ganadas->sum('utilidad_real'),
@@ -180,6 +181,7 @@ class CompraAgilComisionesService
                 'Costo',
                 'Venta',
                 'Venta 1.2',
+                'Flete',
                 'Venta sin Flete',
                 'Costo Real',
                 'Utilidad Real',
@@ -212,6 +214,7 @@ class CompraAgilComisionesService
                     $fila->costo,
                     $fila->venta,
                     $fila->venta_12,
+                    $fila->flete,
                     $fila->venta_sin_flete,
                     $fila->costo_real,
                     $fila->utilidad_real,
@@ -261,6 +264,7 @@ class CompraAgilComisionesService
                 'Costo nota',
                 'Venta nota',
                 'Venta 1.2 nota',
+                'Flete nota',
                 'Venta sin Flete nota',
                 'Costo Real nota',
                 'Utilidad Real nota',
@@ -306,6 +310,7 @@ class CompraAgilComisionesService
                     (int) $fila->costo,
                     (int) $fila->venta,
                     (int) $fila->venta_12,
+                    (int) $fila->flete,
                     (int) $fila->venta_sin_flete,
                     (int) $fila->costo_real,
                     (int) $fila->utilidad_real,
@@ -404,6 +409,7 @@ class CompraAgilComisionesService
                 'Costo',
                 'Venta',
                 'Venta 1.2',
+                'Flete',
                 'Venta sin Flete',
                 'Costo Real',
                 'Utilidad Real',
@@ -415,7 +421,7 @@ class CompraAgilComisionesService
             ];
             $sheet->fromArray([$headers], null, 'A1');
 
-            $headerRange = 'A1:N1';
+            $headerRange = 'A1:O1';
             $sheet->getStyle($headerRange)->applyFromArray([
                 'font' => [
                     'bold' => true,
@@ -448,6 +454,7 @@ class CompraAgilComisionesService
                     (int) $fila->costo,
                     (int) $fila->venta,
                     (int) $fila->venta_12,
+                    (int) $fila->flete,
                     (int) $fila->venta_sin_flete,
                     (int) $fila->costo_real,
                     (int) $fila->utilidad_real,
@@ -464,20 +471,21 @@ class CompraAgilComisionesService
 
             $lastDataRow = max(2, $row - 1);
             if ($filas->isNotEmpty()) {
-                $sheet->getStyle('C2:N' . $lastDataRow)
+                $sheet->getStyle('C2:O' . $lastDataRow)
                     ->getNumberFormat()
                     ->setFormatCode('#,##0');
-                $sheet->getStyle('C2:N' . $lastDataRow)
+                $sheet->getStyle('C2:O' . $lastDataRow)
                     ->getAlignment()
                     ->setHorizontal(Alignment::HORIZONTAL_RIGHT);
             }
 
             $colores = [
                 'E' => 'FFF2CC',
-                'G' => 'C6EFCE',
+                'G' => 'FFF2CC',
                 'H' => 'C6EFCE',
                 'I' => 'C6EFCE',
-                'N' => 'C6EFCE',
+                'J' => 'C6EFCE',
+                'O' => 'C6EFCE',
             ];
             foreach ($colores as $col => $rgb) {
                 $sheet->getStyle($col . '1')->getFill()
@@ -490,7 +498,7 @@ class CompraAgilComisionesService
                 }
             }
 
-            foreach (range('A', 'N') as $col) {
+            foreach (range('A', 'O') as $col) {
                 $sheet->getColumnDimension($col)->setAutoSize(true);
             }
 
@@ -501,14 +509,15 @@ class CompraAgilComisionesService
                 'D' => 12,
                 'E' => 14,
                 'F' => 12,
-                'G' => 16,
-                'H' => 14,
+                'G' => 12,
+                'H' => 16,
                 'I' => 14,
-                'J' => 12,
-                'K' => 14,
-                'L' => 12,
+                'J' => 14,
+                'K' => 12,
+                'L' => 14,
                 'M' => 12,
-                'N' => 18,
+                'N' => 12,
+                'O' => 18,
             ];
             foreach ($minWidths as $col => $min) {
                 $dim = $sheet->getColumnDimension($col);
@@ -985,6 +994,7 @@ class CompraAgilComisionesService
                 'venta' => 0,
                 'costo' => 0,
                 'venta_12' => 0,
+                'flete' => 0,
                 'flete_dex' => 0,
                 'flete_maestro' => 0,
                 'utilidad' => 0,
@@ -1033,6 +1043,7 @@ class CompraAgilComisionesService
             'costo' => (int) $montos['costo'],
             'venta' => (int) $montos['venta'],
             'venta_12' => (int) $montos['venta_12'],
+            'flete' => (int) $montos['flete'],
             'venta_sin_flete' => (int) $montos['venta_sin_flete'],
             'costo_real' => (int) $montos['costo_real'],
             'utilidad_real' => (int) $montos['utilidad_real'],
@@ -1071,7 +1082,7 @@ class CompraAgilComisionesService
      * Totales de comisión de la nota (solo líneas no excluidas).
      *
      * @param  Collection<int, NotaDetalle>|\Illuminate\Database\Eloquent\Collection<int, NotaDetalle>  $detalle
-     * @return array{venta:int,costo:int,venta_12:int,flete_dex:int,flete_maestro:int,utilidad:int,comision:int,costo_real:int,venta_sin_flete:int,utilidad_real:int,comision_a_pagar:int}
+     * @return array{venta:int,costo:int,venta_12:int,flete:int,flete_dex:int,flete_maestro:int,utilidad:int,comision:int,costo_real:int,venta_sin_flete:int,utilidad_real:int,comision_a_pagar:int}
      */
     private function montosNotaComision($detalle, float $factor, ?float $pctCustom): array
     {
@@ -1105,11 +1116,13 @@ class CompraAgilComisionesService
         }
 
         $reales = $this->montosUtilidadReal($costoReal, $pctCustom);
+        $flete = max(0, $venta - $reales['venta_sin_flete']);
 
         return [
             'venta' => $venta,
             'costo' => $costo,
             'venta_12' => $venta12,
+            'flete' => $flete,
             'flete_dex' => $fleteDex,
             'flete_maestro' => $fleteMaestro,
             'utilidad' => $utilidad,
@@ -1123,6 +1136,7 @@ class CompraAgilComisionesService
 
     /**
      * Venta sin flete = redondeo(costo real × 1,2). Utilidad real = esa venta − costo real.
+     * Flete (en montosNotaComision) = venta − venta sin flete, para cuadrar.
      * Comisión a pagar = % del ejecutivo (o 20%) sobre la utilidad real.
      *
      * @return array{costo_real:int,venta_sin_flete:int,utilidad_real:int,comision_a_pagar:int}

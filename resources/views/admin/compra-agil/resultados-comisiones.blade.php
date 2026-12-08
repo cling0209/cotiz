@@ -37,6 +37,7 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
         La columna <strong>Comisión</strong> sigue ese criterio: <strong>20% sobre utilidad</strong>, o el % del usuario sobre venta {{ number_format($factorBase, 1, ',', '.') }}.
         <strong>Costo real</strong> = precio costo × cantidad.
         <strong>Venta sin flete</strong> = redondeo(costo real × {{ number_format($factorBase, 1, ',', '.') }}).
+        <strong>Flete</strong> = venta − venta sin flete (para cuadrar: venta sin flete + flete = venta).
         <strong>Utilidad real</strong> = venta sin flete − costo real.
         <strong>Comisión a pagar</strong> = ese % (20% o el del usuario) sobre la utilidad real de la nota.
         El resumen suma esas columnas de las filas <strong>ganadas</strong>, agrupadas por <strong>ejecutivo</strong> y <strong>zona</strong>
@@ -146,6 +147,7 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
                         <th class="text-end" title="(Venta − DEX) ÷ factor">Costo</th>
                         <th class="text-end col-venta" title="Suma prod_valor × cantidad">Venta</th>
                         <th class="text-end" title="Costo × {{ number_format($factorBase, 1, ',', '.') }} (sin flete del factor)">Venta {{ number_format($factorBase, 1, ',', '.') }}</th>
+                        <th class="text-end col-venta" title="Venta − venta sin flete">Flete</th>
                         <th class="text-end col-real" title="Redondeo(costo real × {{ number_format($factorBase, 1, ',', '.') }})">Venta sin flete</th>
                         <th class="text-end col-real" title="Precio costo × cantidad">Costo real</th>
                         <th class="text-end col-real" title="Venta sin flete − costo real">Utilidad real</th>
@@ -213,6 +215,7 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
                         <td class="text-end small tabular-nums">${{ number_format($fila->costo, 0, ',', '.') }}</td>
                         <td class="text-end small tabular-nums col-venta">${{ number_format($fila->venta, 0, ',', '.') }}</td>
                         <td class="text-end small tabular-nums">${{ number_format($fila->venta_12, 0, ',', '.') }}</td>
+                        <td class="text-end small tabular-nums col-venta">${{ number_format($fila->flete ?? 0, 0, ',', '.') }}</td>
                         <td class="text-end small tabular-nums col-real">${{ number_format($fila->venta_sin_flete ?? 0, 0, ',', '.') }}</td>
                         <td class="text-end small tabular-nums col-real">${{ number_format($fila->costo_real ?? 0, 0, ',', '.') }}</td>
                         <td class="text-end small tabular-nums col-real">${{ number_format($fila->utilidad_real ?? 0, 0, ',', '.') }}</td>
@@ -241,7 +244,7 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="28" class="text-center text-muted py-4">Sin cotizaciones cerradas, desiertas o canceladas para los filtros aplicados.</td>
+                        <td colspan="29" class="text-center text-muted py-4">Sin cotizaciones cerradas, desiertas o canceladas para los filtros aplicados.</td>
                     </tr>
                     @endforelse
                 </tbody>

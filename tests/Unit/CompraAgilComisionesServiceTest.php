@@ -143,6 +143,8 @@ class CompraAgilComisionesServiceTest extends TestCase
         $this->assertSame(1525747, $con14['venta_sin_flete']);
         $this->assertSame(254291, $con14['utilidad_real']);
         $this->assertSame(35601, $con14['comision_a_pagar']);
+        $this->assertSame(1551176 - 1525747, $con14['flete']);
+        $this->assertSame($con14['venta'], $con14['venta_sin_flete'] + $con14['flete']);
 
         $con20 = $montosNota->invoke($service, $lineas, 1.22, null);
         $this->assertSame(50858, $con20['comision_a_pagar']);
@@ -516,6 +518,8 @@ class CompraAgilComisionesServiceTest extends TestCase
         $this->assertSame(1200, $ganada->venta_sin_flete);
         $this->assertSame(200, $ganada->utilidad_real);
         $this->assertSame(40, $ganada->comision_a_pagar);
+        $this->assertSame(800, $ganada->flete);
+        $this->assertSame($ganada->venta, $ganada->venta_sin_flete + $ganada->flete);
 
         // RUT propio sin oferta seleccionada: no es ganada (igual productos).
         $soloRut = $enriquecer->invoke($service, $armar('76.111.111-1'));
