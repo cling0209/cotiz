@@ -187,10 +187,10 @@ class CompraAgilComisionesService
                 'Costo Real',
                 'Utilidad Real',
                 'Utilidad',
-                'Comisión',
+                'Comisión (utilidad)',
                 'Pago',
                 'A pagar',
-                'Comisión a pagar',
+                'Comisión a pagar (utilidad real)',
             ]);
             foreach ($this->cursorDetalle($filtros) as $fila) {
                 $this->escribirFilaCsvExcel($out, [
@@ -275,10 +275,10 @@ class CompraAgilComisionesService
                 'Costo Real',
                 'Utilidad Real',
                 'Utilidad',
-                'Comisión',
+                'Comisión (utilidad)',
                 'Pago',
                 'A pagar',
-                'Comisión a pagar',
+                'Comisión a pagar (utilidad real)',
                 'Cuenta en comisión',
                 'Excluido',
             ]);
@@ -584,10 +584,10 @@ class CompraAgilComisionesService
                 'Costo Real',
                 'Utilidad Real',
                 'Utilidad',
-                'Comisión',
+                'Comisión (utilidad)',
                 'Pago',
                 'A pagar',
-                'Comisión a pagar',
+                'Comisión a pagar (utilidad real)',
             ];
             $sheet->fromArray([$headers], null, 'A1');
 

@@ -34,19 +34,19 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
         (aunque MP indique otro ganador o esté cancelada). <strong>No exige</strong> código de orden de compra.
         <strong>Costo</strong> = (venta − DEX) ÷ factor; <strong>Venta {{ number_format($factorBase, 1, ',', '.') }}</strong> = costo × {{ number_format($factorBase, 1, ',', '.') }}
         (saca el flete del 1,22 / 1,30). <strong>Utilidad</strong> = venta {{ number_format($factorBase, 1, ',', '.') }} − costo − flete maestro.
-        La columna <strong>Comisión</strong> sigue ese criterio: <strong>20% sobre utilidad</strong>, o el % del usuario sobre venta {{ number_format($factorBase, 1, ',', '.') }}.
+        La columna <strong>Comisión (utilidad)</strong> sigue ese criterio: <strong>20% sobre utilidad</strong>, o el % del usuario sobre venta {{ number_format($factorBase, 1, ',', '.') }}.
         <strong>Costo real</strong> = precio costo × cantidad.
         <strong>Venta sin flete</strong> = redondeo(costo real × {{ number_format($factorBase, 1, ',', '.') }}).
         <strong>Flete</strong> = venta − venta sin flete (para cuadrar: venta sin flete + flete = venta).
         <strong>Utilidad real</strong> = venta sin flete − costo real.
-        <strong>Comisión a pagar</strong> = ese % (20% o el del usuario) sobre la utilidad real de la nota.
+        <strong>Comisión a pagar (utilidad real)</strong> = ese % (20% o el del usuario) sobre la utilidad real de la nota.
         El resumen suma esas columnas de las filas <strong>ganadas</strong>, agrupadas por <strong>ejecutivo</strong> y <strong>zona</strong>
         (Metropolitana o Región, la misma columna del detalle).
         Líneas marcadas <em>sin comisión</em> no suman. El <strong>pago</strong> (${{ number_format($pagoFijo, 0, ',', '.') }}) es aparte si participó en MP
         e incluye también las no ganadas del mismo ejecutivo y zona.
         <strong>A pagar</strong> = comisión histórica + pago.
         Los Excel de detalle usan <strong>solo los mismos montos del resumen</strong>
-        (Costo, Venta, Venta 1.2, Flete, Venta sin flete, Costo Real, Utilidad Real, Utilidad, Comisión, Pago, A pagar, Comisión a pagar),
+        (Costo, Venta, Venta 1.2, Flete, Venta sin flete, Costo Real, Utilidad Real, Utilidad, Comisión (utilidad), Pago, A pagar, Comisión a pagar (utilidad real)),
         sin columnas duplicadas (Total costo / Total venta / Costo real línea / Flete DEX / Flete maestro).
         En productos, cada línea calcula esos montos; al sumar las que <em>Cuenta en comisión = Sí</em> se obtiene la nota / resumen.
         El <strong>Pago</strong> va una vez por cotización (primera línea que cuenta).
@@ -156,11 +156,11 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
                         <th class="text-end" title="DEX Correos Chile embebido en unitario">Flete DEX</th>
                         <th class="text-end" title="Flete adicional del maestro × cantidad">Flete maestro</th>
                         <th class="text-end" title="Venta 1.2 − costo − flete maestro">Utilidad</th>
-                        <th class="text-end" title="% default sobre utilidad o % usuario sobre venta 1.2">Comisión</th>
+                        <th class="text-end" title="% default sobre utilidad o % usuario sobre venta 1.2">Comisión (utilidad)</th>
                         <th class="text-end">%</th>
                         <th class="text-end">Pago</th>
                         <th class="text-end">A pagar</th>
-                        <th class="text-end col-real" title="% del ejecutivo sobre la utilidad real">Comisión a pagar</th>
+                        <th class="text-end col-real" title="% del ejecutivo sobre la utilidad real">Comisión a pagar (utilidad real)</th>
                         <th class="text-end">Acciones</th>
                     </tr>
                 </thead>
