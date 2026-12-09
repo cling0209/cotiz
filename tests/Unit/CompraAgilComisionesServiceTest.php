@@ -117,11 +117,19 @@ class CompraAgilComisionesServiceTest extends TestCase
             ]),
         ])->each(fn (\App\Models\NotaDetalle $l) => $l->setRelation('producto', null));
 
-        $sumVenta = 0;
-        $sumCostoReal = 0;
+        $sumVentaLinea = 0;
+        $sumCostoRealLinea = 0;
         $sumTotalCosto = 0;
-        $sumVentaSinFlete = 0;
+        $sumCosto = 0;
+        $sumVentaNota = 0;
+        $sumVenta12 = 0;
         $sumFlete = 0;
+        $sumVentaSinFlete = 0;
+        $sumCostoRealNota = 0;
+        $sumUtilidadReal = 0;
+        $sumUtilidad = 0;
+        $sumComision = 0;
+        $sumComisionAPagar = 0;
         $primera = true;
         $montos = $montosNota->invoke($service, $lineas, 1.22, null);
 
@@ -133,27 +141,52 @@ class CompraAgilComisionesServiceTest extends TestCase
                 && (int) $linea->cantidad > 0;
             if ($primera && $cuenta) {
                 $extras = [
-                    'venta_sin_flete' => $montos['venta_sin_flete'],
+                    'costo' => $montos['costo'],
+                    'venta' => $montos['venta'],
+                    'venta_12' => $montos['venta_12'],
                     'flete' => $montos['flete'],
+                    'venta_sin_flete' => $montos['venta_sin_flete'],
+                    'costo_real' => $montos['costo_real'],
+                    'utilidad_real' => $montos['utilidad_real'],
+                    'utilidad' => $montos['utilidad'],
+                    'comision' => $montos['comision'],
+                    'comision_a_pagar' => $montos['comision_a_pagar'],
                 ];
                 $primera = false;
             }
             $cols = $columnas->invoke($service, $linea, 1.22, $extras);
-            // índices: total_costo=9, total_venta=11, costo_real=12, venta_sin_flete=13, flete=14
+            // índices línea: total_costo=9, total_venta=11, costo_real_línea=12
+            // índices nota (resumen): costo=13 … comisión a pagar=22
             $sumTotalCosto += (int) $cols[9];
-            $sumVenta += (int) $cols[11];
-            $sumCostoReal += (int) $cols[12];
-            $sumVentaSinFlete += (int) $cols[13];
-            $sumFlete += (int) $cols[14];
+            $sumVentaLinea += (int) $cols[11];
+            $sumCostoRealLinea += (int) $cols[12];
+            $sumCosto += (int) $cols[13];
+            $sumVentaNota += (int) $cols[14];
+            $sumVenta12 += (int) $cols[15];
+            $sumFlete += (int) $cols[16];
+            $sumVentaSinFlete += (int) $cols[17];
+            $sumCostoRealNota += (int) $cols[18];
+            $sumUtilidadReal += (int) $cols[19];
+            $sumUtilidad += (int) $cols[20];
+            $sumComision += (int) $cols[21];
+            $sumComisionAPagar += (int) $cols[22];
         }
 
-        $this->assertSame($montos['venta'], $sumVenta);
-        $this->assertSame($montos['costo_real'], $sumCostoReal);
+        $this->assertSame($montos['venta'], $sumVentaLinea);
+        $this->assertSame($montos['costo_real'], $sumCostoRealLinea);
         $this->assertSame($montos['costo_real'], $sumTotalCosto);
-        $this->assertSame($montos['venta_sin_flete'], $sumVentaSinFlete);
+        $this->assertSame($montos['costo'], $sumCosto);
+        $this->assertSame($montos['venta'], $sumVentaNota);
+        $this->assertSame($montos['venta_12'], $sumVenta12);
         $this->assertSame($montos['flete'], $sumFlete);
-        $this->assertSame(4880, $sumVenta);
-        $this->assertSame(4000, $sumCostoReal);
+        $this->assertSame($montos['venta_sin_flete'], $sumVentaSinFlete);
+        $this->assertSame($montos['costo_real'], $sumCostoRealNota);
+        $this->assertSame($montos['utilidad_real'], $sumUtilidadReal);
+        $this->assertSame($montos['utilidad'], $sumUtilidad);
+        $this->assertSame($montos['comision'], $sumComision);
+        $this->assertSame($montos['comision_a_pagar'], $sumComisionAPagar);
+        $this->assertSame(4880, $sumVentaLinea);
+        $this->assertSame(4000, $sumCostoRealLinea);
         $this->assertSame((int) round(4000 * 1.2), $sumVentaSinFlete);
         $this->assertSame(4880 - (int) round(4000 * 1.2), $sumFlete);
     }

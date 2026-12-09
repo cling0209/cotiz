@@ -248,6 +248,7 @@ class CompraAgilComisionesService
 
             $out = fopen('php://output', 'w');
             $this->escribirPrefijoExcelCsv($out);
+            // Línea: cantidad/precios/totales. Nota (1.ª línea que cuenta): mismos montos del resumen.
             $this->escribirFilaCsvExcel($out, [
                 'Nota',
                 'Fecha de creación',
@@ -274,8 +275,16 @@ class CompraAgilComisionesService
                 'Precio unitario',
                 'Total venta',
                 'Costo real línea',
-                'Venta sin flete',
+                'Costo',
+                'Venta',
+                'Venta 1.2',
                 'Flete',
+                'Venta sin flete',
+                'Costo Real',
+                'Utilidad Real',
+                'Utilidad',
+                'Comisión',
+                'Comisión a pagar',
                 'Cuenta en comisión',
                 'Excluido',
             ]);
@@ -301,20 +310,27 @@ class CompraAgilComisionesService
                 $lineas = ($fila->seguimiento->nota?->detalle ?? collect())->sortBy('orden');
 
                 if ($lineas->isEmpty()) {
-                    $this->escribirFilaCsvExcel($out, array_merge($cabecera, array_fill(0, 17, '')));
+                    $this->escribirFilaCsvExcel($out, array_merge($cabecera, array_fill(0, 25, '')));
 
                     continue;
                 }
 
-                // Flete y venta sin flete de la nota (iguales al resumen): solo en la 1.ª línea
-                // que cuenta, para que al sumar la columna cuadre sin duplicar.
+                // Mismos montos del resumen/detalle nota: una sola vez por nota (1.ª línea que cuenta).
                 $montosNotaEscritos = false;
                 foreach ($lineas as $linea) {
                     $extrasNota = null;
                     if (! $montosNotaEscritos && $this->lineaIncluidaEnMontosComision($linea)) {
                         $extrasNota = [
-                            'venta_sin_flete' => (int) ($fila->venta_sin_flete ?? 0),
+                            'costo' => (int) ($fila->costo ?? 0),
+                            'venta' => (int) ($fila->venta ?? 0),
+                            'venta_12' => (int) ($fila->venta_12 ?? 0),
                             'flete' => (int) ($fila->flete ?? 0),
+                            'venta_sin_flete' => (int) ($fila->venta_sin_flete ?? 0),
+                            'costo_real' => (int) ($fila->costo_real ?? 0),
+                            'utilidad_real' => (int) ($fila->utilidad_real ?? 0),
+                            'utilidad' => (int) ($fila->utilidad ?? 0),
+                            'comision' => (int) ($fila->comision_20 ?? 0),
+                            'comision_a_pagar' => (int) ($fila->comision_a_pagar ?? 0),
                         ];
                         $montosNotaEscritos = true;
                     }
@@ -336,8 +352,19 @@ class CompraAgilComisionesService
      * Columnas de la línea con el mismo criterio de la pantalla de la nota
      * (descripción maestro: la de la línea, si no el nombre en maestro, si no la de Agile).
      *
-     * @param  array{venta_sin_flete?: int, flete?: int}|null  $montosNota
-     *         Montos de la nota (resumen) a escribir solo en una línea, para sumar sin duplicar.
+     * @param  array{
+     *   costo?: int,
+     *   venta?: int,
+     *   venta_12?: int,
+     *   flete?: int,
+     *   venta_sin_flete?: int,
+     *   costo_real?: int,
+     *   utilidad_real?: int,
+     *   utilidad?: int,
+     *   comision?: int,
+     *   comision_a_pagar?: int
+     * }|null  $montosNota
+     *         Montos de la nota (iguales al resumen) solo en una línea, para sumar sin duplicar.
      * @return list<string|int>
      */
     private function columnasLineaProducto(NotaDetalle $linea, float $factor = 1.22, ?array $montosNota = null): array
@@ -380,8 +407,16 @@ class CompraAgilComisionesService
             $precioUnitario,
             $totalVenta,
             $cuentaEnComision ? $montos['costo_real'] : 0,
-            (int) ($montosNota['venta_sin_flete'] ?? 0),
+            (int) ($montosNota['costo'] ?? 0),
+            (int) ($montosNota['venta'] ?? 0),
+            (int) ($montosNota['venta_12'] ?? 0),
             (int) ($montosNota['flete'] ?? 0),
+            (int) ($montosNota['venta_sin_flete'] ?? 0),
+            (int) ($montosNota['costo_real'] ?? 0),
+            (int) ($montosNota['utilidad_real'] ?? 0),
+            (int) ($montosNota['utilidad'] ?? 0),
+            (int) ($montosNota['comision'] ?? 0),
+            (int) ($montosNota['comision_a_pagar'] ?? 0),
             $cuentaEnComision ? 'Sí' : 'No',
             ! empty($linea->excluir_comision) ? 'Sí' : 'No',
         ];
