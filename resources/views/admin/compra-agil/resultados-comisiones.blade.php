@@ -47,9 +47,10 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
         <strong>A pagar</strong> = comisión histórica + pago.
         El Excel de productos trae datos por línea y, en la primera línea que cuenta de cada nota,
         los <strong>mismos montos del resumen</strong>: Costo, Venta, Venta 1.2, Flete, Venta sin flete,
-        Costo Real, Utilidad Real, Utilidad, Comisión y Comisión a pagar (una sola vez por nota, sin duplicar).
+        Costo Real, Utilidad Real, Utilidad, Comisión, Pago, A pagar y Comisión a pagar (una sola vez por nota).
         <strong>Total venta</strong> / <strong>Total costo</strong> / <strong>Costo real línea</strong> quedan en 0 si la línea no cuenta;
         al sumarlos deben cuadrar con Venta / Costo Real del resumen.
+        Nota: el <strong>Pago</strong> del resumen puede ser mayor porque también suma cotizaciones no ganadas del mismo ejecutivo/zona.
     </p>
 
     <form method="GET" action="{{ route('admin.compra-agil.resultados.comisiones') }}" class="card shadow-sm mb-3" data-no-loader>
@@ -115,7 +116,7 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
                     <i class="bi bi-file-earmark-spreadsheet"></i> Descargar detalle
                 </a>
                 <a href="{{ route('admin.compra-agil.resultados.comisiones.exportar-detalle-productos', request()->query()) }}" class="btn btn-outline-success btn-sm js-comisiones-export" data-no-loader
-                    title="Solo ganadas. Incluye los mismos montos del resumen (Costo, Venta, Flete, Venta sin flete, Costo Real, Utilidad Real, Comisión a pagar, etc.) para cuadrar.">
+                    title="Solo ganadas. Mismos montos del resumen: Utilidad, Comisión, Pago, A pagar, Comisión a pagar, Flete, etc.">
                     <i class="bi bi-file-earmark-spreadsheet"></i> Descargar detalle con productos (solo ganadas)
                 </a>
                 <a href="{{ route('admin.compra-agil.resultados.comisiones.exportar-resumen', request()->query()) }}" class="btn btn-outline-success btn-sm js-comisiones-export" data-no-loader

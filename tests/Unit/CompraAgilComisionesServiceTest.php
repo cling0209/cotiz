@@ -129,9 +129,13 @@ class CompraAgilComisionesServiceTest extends TestCase
         $sumUtilidadReal = 0;
         $sumUtilidad = 0;
         $sumComision = 0;
+        $sumPago = 0;
+        $sumAPagar = 0;
         $sumComisionAPagar = 0;
         $primera = true;
         $montos = $montosNota->invoke($service, $lineas, 1.22, null);
+        $pagoNota = 17000;
+        $aPagarNota = $montos['comision'] + $pagoNota;
 
         foreach ($lineas as $linea) {
             $extras = null;
@@ -150,13 +154,15 @@ class CompraAgilComisionesServiceTest extends TestCase
                     'utilidad_real' => $montos['utilidad_real'],
                     'utilidad' => $montos['utilidad'],
                     'comision' => $montos['comision'],
+                    'pago' => $pagoNota,
+                    'a_pagar' => $aPagarNota,
                     'comision_a_pagar' => $montos['comision_a_pagar'],
                 ];
                 $primera = false;
             }
             $cols = $columnas->invoke($service, $linea, 1.22, $extras);
             // índices línea: total_costo=9, total_venta=11, costo_real_línea=12
-            // índices nota (resumen): costo=13 … comisión a pagar=22
+            // índices nota (resumen): costo=13 … comisión a pagar=24
             $sumTotalCosto += (int) $cols[9];
             $sumVentaLinea += (int) $cols[11];
             $sumCostoRealLinea += (int) $cols[12];
@@ -169,7 +175,9 @@ class CompraAgilComisionesServiceTest extends TestCase
             $sumUtilidadReal += (int) $cols[19];
             $sumUtilidad += (int) $cols[20];
             $sumComision += (int) $cols[21];
-            $sumComisionAPagar += (int) $cols[22];
+            $sumPago += (int) $cols[22];
+            $sumAPagar += (int) $cols[23];
+            $sumComisionAPagar += (int) $cols[24];
         }
 
         $this->assertSame($montos['venta'], $sumVentaLinea);
@@ -184,6 +192,8 @@ class CompraAgilComisionesServiceTest extends TestCase
         $this->assertSame($montos['utilidad_real'], $sumUtilidadReal);
         $this->assertSame($montos['utilidad'], $sumUtilidad);
         $this->assertSame($montos['comision'], $sumComision);
+        $this->assertSame($pagoNota, $sumPago);
+        $this->assertSame($aPagarNota, $sumAPagar);
         $this->assertSame($montos['comision_a_pagar'], $sumComisionAPagar);
         $this->assertSame(4880, $sumVentaLinea);
         $this->assertSame(4000, $sumCostoRealLinea);

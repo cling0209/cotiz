@@ -284,6 +284,8 @@ class CompraAgilComisionesService
                 'Utilidad Real',
                 'Utilidad',
                 'Comisión',
+                'Pago',
+                'A pagar',
                 'Comisión a pagar',
                 'Cuenta en comisión',
                 'Excluido',
@@ -310,7 +312,7 @@ class CompraAgilComisionesService
                 $lineas = ($fila->seguimiento->nota?->detalle ?? collect())->sortBy('orden');
 
                 if ($lineas->isEmpty()) {
-                    $this->escribirFilaCsvExcel($out, array_merge($cabecera, array_fill(0, 25, '')));
+                    $this->escribirFilaCsvExcel($out, array_merge($cabecera, array_fill(0, 27, '')));
 
                     continue;
                 }
@@ -330,6 +332,8 @@ class CompraAgilComisionesService
                             'utilidad_real' => (int) ($fila->utilidad_real ?? 0),
                             'utilidad' => (int) ($fila->utilidad ?? 0),
                             'comision' => (int) ($fila->comision_20 ?? 0),
+                            'pago' => (int) ($fila->pago ?? 0),
+                            'a_pagar' => (int) ($fila->a_pagar ?? 0),
                             'comision_a_pagar' => (int) ($fila->comision_a_pagar ?? 0),
                         ];
                         $montosNotaEscritos = true;
@@ -362,6 +366,8 @@ class CompraAgilComisionesService
      *   utilidad_real?: int,
      *   utilidad?: int,
      *   comision?: int,
+     *   pago?: int,
+     *   a_pagar?: int,
      *   comision_a_pagar?: int
      * }|null  $montosNota
      *         Montos de la nota (iguales al resumen) solo en una línea, para sumar sin duplicar.
@@ -416,6 +422,8 @@ class CompraAgilComisionesService
             (int) ($montosNota['utilidad_real'] ?? 0),
             (int) ($montosNota['utilidad'] ?? 0),
             (int) ($montosNota['comision'] ?? 0),
+            (int) ($montosNota['pago'] ?? 0),
+            (int) ($montosNota['a_pagar'] ?? 0),
             (int) ($montosNota['comision_a_pagar'] ?? 0),
             $cuentaEnComision ? 'Sí' : 'No',
             ! empty($linea->excluir_comision) ? 'Sí' : 'No',
