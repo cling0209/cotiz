@@ -45,12 +45,11 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
         Líneas marcadas <em>sin comisión</em> no suman. El <strong>pago</strong> (${{ number_format($pagoFijo, 0, ',', '.') }}) es aparte si participó en MP
         e incluye también las no ganadas del mismo ejecutivo y zona.
         <strong>A pagar</strong> = comisión histórica + pago.
-        El Excel de productos trae datos por línea y, en la primera línea que cuenta de cada nota,
-        los <strong>mismos montos del resumen</strong>: Costo, Venta, Venta 1.2, Flete, Venta sin flete,
-        Costo Real, Utilidad Real, Utilidad, Comisión, Pago, A pagar y Comisión a pagar (una sola vez por nota).
-        <strong>Total venta</strong> / <strong>Total costo</strong> / <strong>Costo real línea</strong> quedan en 0 si la línea no cuenta;
-        al sumarlos deben cuadrar con Venta / Costo Real del resumen.
-        Nota: el <strong>Pago</strong> del resumen puede ser mayor porque también suma cotizaciones no ganadas del mismo ejecutivo/zona.
+        El Excel de productos calcula por <strong>cada línea</strong> los mismos conceptos del resumen
+        (Costo, Venta, Venta 1.2, Flete, Venta sin flete, Costo Real, Utilidad Real, Utilidad, Comisión, A pagar, Comisión a pagar).
+        Al sumar las líneas con <em>Cuenta en comisión = Sí</em> se obtiene el total de la nota / resumen.
+        El <strong>Pago</strong> de la nota va en la primera línea que cuenta (las demás en 0) para no multiplicarlo;
+        el Pago del resumen por ejecutivo puede ser mayor porque también incluye cotizaciones no ganadas.
     </p>
 
     <form method="GET" action="{{ route('admin.compra-agil.resultados.comisiones') }}" class="card shadow-sm mb-3" data-no-loader>
@@ -116,7 +115,7 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
                     <i class="bi bi-file-earmark-spreadsheet"></i> Descargar detalle
                 </a>
                 <a href="{{ route('admin.compra-agil.resultados.comisiones.exportar-detalle-productos', request()->query()) }}" class="btn btn-outline-success btn-sm js-comisiones-export" data-no-loader
-                    title="Solo ganadas. Mismos montos del resumen: Utilidad, Comisión, Pago, A pagar, Comisión a pagar, Flete, etc.">
+                    title="Solo ganadas. Cada línea trae Costo/Venta/Flete/Utilidad/Comisión/etc.; al sumar cuadra con el resumen.">
                     <i class="bi bi-file-earmark-spreadsheet"></i> Descargar detalle con productos (solo ganadas)
                 </a>
                 <a href="{{ route('admin.compra-agil.resultados.comisiones.exportar-resumen', request()->query()) }}" class="btn btn-outline-success btn-sm js-comisiones-export" data-no-loader

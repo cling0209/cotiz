@@ -248,7 +248,7 @@ class CompraAgilComisionesService
 
             $out = fopen('php://output', 'w');
             $this->escribirPrefijoExcelCsv($out);
-            // Línea: cantidad/precios/totales. Nota (1.ª línea que cuenta): mismos montos del resumen.
+            // Cada línea trae sus montos; al sumar (líneas que cuentan) = mismos totales del resumen.
             $this->escribirFilaCsvExcel($out, [
                 'Nota',
                 'Fecha de creación',
@@ -317,32 +317,26 @@ class CompraAgilComisionesService
                     continue;
                 }
 
-                // Mismos montos del resumen/detalle nota: una sola vez por nota (1.ª línea que cuenta).
-                $montosNotaEscritos = false;
+                $pctCustom = $fila->comision_pct_custom ?? null;
+                $pctCustom = is_numeric($pctCustom) ? (float) $pctCustom : null;
+                $columnasPorLinea = [];
+                $indicesQueCuentan = [];
                 foreach ($lineas as $linea) {
-                    $extrasNota = null;
-                    if (! $montosNotaEscritos && $this->lineaIncluidaEnMontosComision($linea)) {
-                        $extrasNota = [
-                            'costo' => (int) ($fila->costo ?? 0),
-                            'venta' => (int) ($fila->venta ?? 0),
-                            'venta_12' => (int) ($fila->venta_12 ?? 0),
-                            'flete' => (int) ($fila->flete ?? 0),
-                            'venta_sin_flete' => (int) ($fila->venta_sin_flete ?? 0),
-                            'costo_real' => (int) ($fila->costo_real ?? 0),
-                            'utilidad_real' => (int) ($fila->utilidad_real ?? 0),
-                            'utilidad' => (int) ($fila->utilidad ?? 0),
-                            'comision' => (int) ($fila->comision_20 ?? 0),
-                            'pago' => (int) ($fila->pago ?? 0),
-                            'a_pagar' => (int) ($fila->a_pagar ?? 0),
-                            'comision_a_pagar' => (int) ($fila->comision_a_pagar ?? 0),
-                        ];
-                        $montosNotaEscritos = true;
+                    $cols = $this->columnasLineaProducto($linea, (float) $fila->factor, $pctCustom);
+                    if ($this->lineaIncluidaEnMontosComision($linea)) {
+                        $indicesQueCuentan[] = count($columnasPorLinea);
                     }
+                    $columnasPorLinea[] = $cols;
+                }
 
-                    $this->escribirFilaCsvExcel($out, array_merge(
-                        $cabecera,
-                        $this->columnasLineaProducto($linea, (float) $fila->factor, $extrasNota),
-                    ));
+                $this->ajustarMontosLineasAlResumenNota(
+                    $columnasPorLinea,
+                    $indicesQueCuentan,
+                    $fila,
+                );
+
+                foreach ($columnasPorLinea as $cols) {
+                    $this->escribirFilaCsvExcel($out, array_merge($cabecera, $cols));
                 }
             }
 
@@ -355,25 +349,11 @@ class CompraAgilComisionesService
     /**
      * Columnas de la línea con el mismo criterio de la pantalla de la nota
      * (descripción maestro: la de la línea, si no el nombre en maestro, si no la de Agile).
+     * Los conceptos del resumen se calculan por línea; la suma debe igualar la nota.
      *
-     * @param  array{
-     *   costo?: int,
-     *   venta?: int,
-     *   venta_12?: int,
-     *   flete?: int,
-     *   venta_sin_flete?: int,
-     *   costo_real?: int,
-     *   utilidad_real?: int,
-     *   utilidad?: int,
-     *   comision?: int,
-     *   pago?: int,
-     *   a_pagar?: int,
-     *   comision_a_pagar?: int
-     * }|null  $montosNota
-     *         Montos de la nota (iguales al resumen) solo en una línea, para sumar sin duplicar.
      * @return list<string|int>
      */
-    private function columnasLineaProducto(NotaDetalle $linea, float $factor = 1.22, ?array $montosNota = null): array
+    private function columnasLineaProducto(NotaDetalle $linea, float $factor = 1.22, ?float $pctCustom = null): array
     {
         if ($linea->relationLoaded('producto')) {
             $producto = $linea->producto;
@@ -394,10 +374,26 @@ class CompraAgilComisionesService
         $precioUnitario = (int) $linea->prod_valor;
         $precioCosto = (int) ($linea->prod_valor_costo ?? 0);
         $montos = $this->montosLineaComision($linea, $producto, $factor);
-        // Mismo criterio que montosNotaComision / resumen en pantalla.
         $cuentaEnComision = $this->lineaIncluidaEnMontosComision($linea);
         $totalCosto = $cuentaEnComision ? ($precioCosto * $cantidad) : 0;
         $totalVenta = $cuentaEnComision ? ($precioUnitario * $cantidad) : 0;
+
+        $conceptos = $cuentaEnComision
+            ? $this->conceptosResumenPorLinea($montos, $pctCustom)
+            : [
+                'costo' => 0,
+                'venta' => 0,
+                'venta_12' => 0,
+                'flete' => 0,
+                'venta_sin_flete' => 0,
+                'costo_real' => 0,
+                'utilidad_real' => 0,
+                'utilidad' => 0,
+                'comision' => 0,
+                'pago' => 0,
+                'a_pagar' => 0,
+                'comision_a_pagar' => 0,
+            ];
 
         return [
             ProductCodeNormalizer::normalize($linea->prod_item),
@@ -413,21 +409,150 @@ class CompraAgilComisionesService
             $precioUnitario,
             $totalVenta,
             $cuentaEnComision ? $montos['costo_real'] : 0,
-            (int) ($montosNota['costo'] ?? 0),
-            (int) ($montosNota['venta'] ?? 0),
-            (int) ($montosNota['venta_12'] ?? 0),
-            (int) ($montosNota['flete'] ?? 0),
-            (int) ($montosNota['venta_sin_flete'] ?? 0),
-            (int) ($montosNota['costo_real'] ?? 0),
-            (int) ($montosNota['utilidad_real'] ?? 0),
-            (int) ($montosNota['utilidad'] ?? 0),
-            (int) ($montosNota['comision'] ?? 0),
-            (int) ($montosNota['pago'] ?? 0),
-            (int) ($montosNota['a_pagar'] ?? 0),
-            (int) ($montosNota['comision_a_pagar'] ?? 0),
+            $conceptos['costo'],
+            $conceptos['venta'],
+            $conceptos['venta_12'],
+            $conceptos['flete'],
+            $conceptos['venta_sin_flete'],
+            $conceptos['costo_real'],
+            $conceptos['utilidad_real'],
+            $conceptos['utilidad'],
+            $conceptos['comision'],
+            $conceptos['pago'],
+            $conceptos['a_pagar'],
+            $conceptos['comision_a_pagar'],
             $cuentaEnComision ? 'Sí' : 'No',
             ! empty($linea->excluir_comision) ? 'Sí' : 'No',
         ];
+    }
+
+    /**
+     * Conceptos del resumen calculados sobre una sola línea (Pago queda 0; se asigna a nivel nota).
+     *
+     * @param  array{
+     *   venta:int,
+     *   costo:int,
+     *   venta_12:int,
+     *   utilidad:int,
+     *   costo_real:int
+     * }  $montosLinea
+     * @return array{
+     *   costo:int,
+     *   venta:int,
+     *   venta_12:int,
+     *   flete:int,
+     *   venta_sin_flete:int,
+     *   costo_real:int,
+     *   utilidad_real:int,
+     *   utilidad:int,
+     *   comision:int,
+     *   pago:int,
+     *   a_pagar:int,
+     *   comision_a_pagar:int
+     * }
+     */
+    private function conceptosResumenPorLinea(array $montosLinea, ?float $pctCustom): array
+    {
+        $costoReal = (int) $montosLinea['costo_real'];
+        $venta = (int) $montosLinea['venta'];
+        $utilidad = (int) $montosLinea['utilidad'];
+        $venta12 = (int) $montosLinea['venta_12'];
+        $reales = $this->montosUtilidadReal($costoReal, $pctCustom);
+        $flete = max(0, $venta - $reales['venta_sin_flete']);
+
+        if ($pctCustom !== null) {
+            $comision = (int) round($venta12 * ($pctCustom / 100));
+        } else {
+            $comision = (int) round($utilidad * $this->porcentajeComision());
+        }
+
+        return [
+            'costo' => (int) $montosLinea['costo'],
+            'venta' => $venta,
+            'venta_12' => $venta12,
+            'flete' => $flete,
+            'venta_sin_flete' => $reales['venta_sin_flete'],
+            'costo_real' => $reales['costo_real'],
+            'utilidad_real' => $reales['utilidad_real'],
+            'utilidad' => $utilidad,
+            'comision' => $comision,
+            'pago' => 0,
+            'a_pagar' => $comision,
+            'comision_a_pagar' => $reales['comision_a_pagar'],
+        ];
+    }
+
+    /**
+     * Índices dentro de columnasLineaProducto para los montos del resumen.
+     *
+     * @return array<string, int>
+     */
+    private function indicesConceptosResumenEnColumnasProducto(): array
+    {
+        return [
+            'costo' => 13,
+            'venta' => 14,
+            'venta_12' => 15,
+            'flete' => 16,
+            'venta_sin_flete' => 17,
+            'costo_real' => 18,
+            'utilidad_real' => 19,
+            'utilidad' => 20,
+            'comision' => 21,
+            'pago' => 22,
+            'a_pagar' => 23,
+            'comision_a_pagar' => 24,
+        ];
+    }
+
+    /**
+     * Asigna el Pago de la nota a la 1.ª línea que cuenta y corrige redondeos en la última
+     * para que la suma de líneas iguale exactamente los totales del resumen/nota.
+     *
+     * @param  list<list<string|int>>  $columnasPorLinea
+     * @param  list<int>  $indicesQueCuentan
+     */
+    private function ajustarMontosLineasAlResumenNota(array &$columnasPorLinea, array $indicesQueCuentan, object $fila): void
+    {
+        if ($indicesQueCuentan === []) {
+            return;
+        }
+
+        $idx = $this->indicesConceptosResumenEnColumnasProducto();
+        $primera = $indicesQueCuentan[0];
+        $ultima = $indicesQueCuentan[array_key_last($indicesQueCuentan)];
+        $pagoNota = (int) ($fila->pago ?? 0);
+
+        $columnasPorLinea[$primera][$idx['pago']] = $pagoNota;
+        $columnasPorLinea[$primera][$idx['a_pagar']] =
+            (int) $columnasPorLinea[$primera][$idx['comision']] + $pagoNota;
+
+        $objetivos = [
+            'costo' => (int) ($fila->costo ?? 0),
+            'venta' => (int) ($fila->venta ?? 0),
+            'venta_12' => (int) ($fila->venta_12 ?? 0),
+            'flete' => (int) ($fila->flete ?? 0),
+            'venta_sin_flete' => (int) ($fila->venta_sin_flete ?? 0),
+            'costo_real' => (int) ($fila->costo_real ?? 0),
+            'utilidad_real' => (int) ($fila->utilidad_real ?? 0),
+            'utilidad' => (int) ($fila->utilidad ?? 0),
+            'comision' => (int) ($fila->comision_20 ?? 0),
+            'pago' => $pagoNota,
+            'a_pagar' => (int) ($fila->a_pagar ?? 0),
+            'comision_a_pagar' => (int) ($fila->comision_a_pagar ?? 0),
+        ];
+
+        foreach ($objetivos as $concepto => $objetivo) {
+            $suma = 0;
+            foreach ($indicesQueCuentan as $i) {
+                $suma += (int) $columnasPorLinea[$i][$idx[$concepto]];
+            }
+            $diff = $objetivo - $suma;
+            if ($diff !== 0) {
+                $columnasPorLinea[$ultima][$idx[$concepto]] =
+                    (int) $columnasPorLinea[$ultima][$idx[$concepto]] + $diff;
+            }
+        }
     }
 
     /**

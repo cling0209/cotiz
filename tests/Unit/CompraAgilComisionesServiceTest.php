@@ -88,8 +88,12 @@ class CompraAgilComisionesServiceTest extends TestCase
         $ref = new \ReflectionClass($service);
         $columnas = $ref->getMethod('columnasLineaProducto');
         $columnas->setAccessible(true);
+        $ajustar = $ref->getMethod('ajustarMontosLineasAlResumenNota');
+        $ajustar->setAccessible(true);
         $montosNota = $ref->getMethod('montosNotaComision');
         $montosNota->setAccessible(true);
+        $incluida = $ref->getMethod('lineaIncluidaEnMontosComision');
+        $incluida->setAccessible(true);
 
         $lineas = collect([
             new \App\Models\NotaDetalle([
@@ -109,6 +113,14 @@ class CompraAgilComisionesServiceTest extends TestCase
                 'envio_dex_unitario' => 0,
             ]),
             new \App\Models\NotaDetalle([
+                'prod_item' => 'PROD3',
+                'prod_valor' => 244,
+                'prod_valor_costo' => 200,
+                'cantidad' => 5,
+                'excluir_comision' => false,
+                'envio_dex_unitario' => 0,
+            ]),
+            new \App\Models\NotaDetalle([
                 'prod_item' => '',
                 'prod_valor' => 9999,
                 'prod_valor_costo' => 8000,
@@ -117,88 +129,90 @@ class CompraAgilComisionesServiceTest extends TestCase
             ]),
         ])->each(fn (\App\Models\NotaDetalle $l) => $l->setRelation('producto', null));
 
-        $sumVentaLinea = 0;
-        $sumCostoRealLinea = 0;
-        $sumTotalCosto = 0;
-        $sumCosto = 0;
-        $sumVentaNota = 0;
-        $sumVenta12 = 0;
-        $sumFlete = 0;
-        $sumVentaSinFlete = 0;
-        $sumCostoRealNota = 0;
-        $sumUtilidadReal = 0;
-        $sumUtilidad = 0;
-        $sumComision = 0;
-        $sumPago = 0;
-        $sumAPagar = 0;
-        $sumComisionAPagar = 0;
-        $primera = true;
         $montos = $montosNota->invoke($service, $lineas, 1.22, null);
         $pagoNota = 17000;
-        $aPagarNota = $montos['comision'] + $pagoNota;
+        $filaNota = (object) [
+            'costo' => $montos['costo'],
+            'venta' => $montos['venta'],
+            'venta_12' => $montos['venta_12'],
+            'flete' => $montos['flete'],
+            'venta_sin_flete' => $montos['venta_sin_flete'],
+            'costo_real' => $montos['costo_real'],
+            'utilidad_real' => $montos['utilidad_real'],
+            'utilidad' => $montos['utilidad'],
+            'comision_20' => $montos['comision'],
+            'pago' => $pagoNota,
+            'a_pagar' => $montos['comision'] + $pagoNota,
+            'comision_a_pagar' => $montos['comision_a_pagar'],
+        ];
 
+        $columnasPorLinea = [];
+        $indicesQueCuentan = [];
         foreach ($lineas as $linea) {
-            $extras = null;
-            $item = trim((string) ($linea->prod_item ?? ''));
-            $cuenta = $item !== '' && $item !== '0'
-                && ! filter_var($linea->excluir_comision ?? false, FILTER_VALIDATE_BOOLEAN)
-                && (int) $linea->cantidad > 0;
-            if ($primera && $cuenta) {
-                $extras = [
-                    'costo' => $montos['costo'],
-                    'venta' => $montos['venta'],
-                    'venta_12' => $montos['venta_12'],
-                    'flete' => $montos['flete'],
-                    'venta_sin_flete' => $montos['venta_sin_flete'],
-                    'costo_real' => $montos['costo_real'],
-                    'utilidad_real' => $montos['utilidad_real'],
-                    'utilidad' => $montos['utilidad'],
-                    'comision' => $montos['comision'],
-                    'pago' => $pagoNota,
-                    'a_pagar' => $aPagarNota,
-                    'comision_a_pagar' => $montos['comision_a_pagar'],
-                ];
-                $primera = false;
+            $cols = $columnas->invoke($service, $linea, 1.22, null);
+            if ($incluida->invoke($service, $linea)) {
+                $indicesQueCuentan[] = count($columnasPorLinea);
             }
-            $cols = $columnas->invoke($service, $linea, 1.22, $extras);
-            // índices línea: total_costo=9, total_venta=11, costo_real_línea=12
-            // índices nota (resumen): costo=13 … comisión a pagar=24
-            $sumTotalCosto += (int) $cols[9];
-            $sumVentaLinea += (int) $cols[11];
-            $sumCostoRealLinea += (int) $cols[12];
-            $sumCosto += (int) $cols[13];
-            $sumVentaNota += (int) $cols[14];
-            $sumVenta12 += (int) $cols[15];
-            $sumFlete += (int) $cols[16];
-            $sumVentaSinFlete += (int) $cols[17];
-            $sumCostoRealNota += (int) $cols[18];
-            $sumUtilidadReal += (int) $cols[19];
-            $sumUtilidad += (int) $cols[20];
-            $sumComision += (int) $cols[21];
-            $sumPago += (int) $cols[22];
-            $sumAPagar += (int) $cols[23];
-            $sumComisionAPagar += (int) $cols[24];
+            $columnasPorLinea[] = $cols;
+        }
+        $ajustar->invokeArgs($service, [&$columnasPorLinea, $indicesQueCuentan, $filaNota]);
+
+        $sumas = [
+            'total_costo' => 0,
+            'total_venta' => 0,
+            'costo_real_linea' => 0,
+            'costo' => 0,
+            'venta' => 0,
+            'venta_12' => 0,
+            'flete' => 0,
+            'venta_sin_flete' => 0,
+            'costo_real' => 0,
+            'utilidad_real' => 0,
+            'utilidad' => 0,
+            'comision' => 0,
+            'pago' => 0,
+            'a_pagar' => 0,
+            'comision_a_pagar' => 0,
+        ];
+        foreach ($columnasPorLinea as $cols) {
+            $sumas['total_costo'] += (int) $cols[9];
+            $sumas['total_venta'] += (int) $cols[11];
+            $sumas['costo_real_linea'] += (int) $cols[12];
+            $sumas['costo'] += (int) $cols[13];
+            $sumas['venta'] += (int) $cols[14];
+            $sumas['venta_12'] += (int) $cols[15];
+            $sumas['flete'] += (int) $cols[16];
+            $sumas['venta_sin_flete'] += (int) $cols[17];
+            $sumas['costo_real'] += (int) $cols[18];
+            $sumas['utilidad_real'] += (int) $cols[19];
+            $sumas['utilidad'] += (int) $cols[20];
+            $sumas['comision'] += (int) $cols[21];
+            $sumas['pago'] += (int) $cols[22];
+            $sumas['a_pagar'] += (int) $cols[23];
+            $sumas['comision_a_pagar'] += (int) $cols[24];
         }
 
-        $this->assertSame($montos['venta'], $sumVentaLinea);
-        $this->assertSame($montos['costo_real'], $sumCostoRealLinea);
-        $this->assertSame($montos['costo_real'], $sumTotalCosto);
-        $this->assertSame($montos['costo'], $sumCosto);
-        $this->assertSame($montos['venta'], $sumVentaNota);
-        $this->assertSame($montos['venta_12'], $sumVenta12);
-        $this->assertSame($montos['flete'], $sumFlete);
-        $this->assertSame($montos['venta_sin_flete'], $sumVentaSinFlete);
-        $this->assertSame($montos['costo_real'], $sumCostoRealNota);
-        $this->assertSame($montos['utilidad_real'], $sumUtilidadReal);
-        $this->assertSame($montos['utilidad'], $sumUtilidad);
-        $this->assertSame($montos['comision'], $sumComision);
-        $this->assertSame($pagoNota, $sumPago);
-        $this->assertSame($aPagarNota, $sumAPagar);
-        $this->assertSame($montos['comision_a_pagar'], $sumComisionAPagar);
-        $this->assertSame(4880, $sumVentaLinea);
-        $this->assertSame(4000, $sumCostoRealLinea);
-        $this->assertSame((int) round(4000 * 1.2), $sumVentaSinFlete);
-        $this->assertSame(4880 - (int) round(4000 * 1.2), $sumFlete);
+        // Cada línea que cuenta debe traer montos propios (no todo en ceros salvo Pago).
+        foreach ($indicesQueCuentan as $i) {
+            $this->assertGreaterThan(0, (int) $columnasPorLinea[$i][14], 'venta por línea');
+            $this->assertGreaterThan(0, (int) $columnasPorLinea[$i][18], 'costo real por línea');
+        }
+
+        $this->assertSame($montos['venta'], $sumas['total_venta']);
+        $this->assertSame($montos['costo_real'], $sumas['costo_real_linea']);
+        $this->assertSame($montos['costo_real'], $sumas['total_costo']);
+        $this->assertSame($montos['costo'], $sumas['costo']);
+        $this->assertSame($montos['venta'], $sumas['venta']);
+        $this->assertSame($montos['venta_12'], $sumas['venta_12']);
+        $this->assertSame($montos['flete'], $sumas['flete']);
+        $this->assertSame($montos['venta_sin_flete'], $sumas['venta_sin_flete']);
+        $this->assertSame($montos['costo_real'], $sumas['costo_real']);
+        $this->assertSame($montos['utilidad_real'], $sumas['utilidad_real']);
+        $this->assertSame($montos['utilidad'], $sumas['utilidad']);
+        $this->assertSame($montos['comision'], $sumas['comision']);
+        $this->assertSame($pagoNota, $sumas['pago']);
+        $this->assertSame($montos['comision'] + $pagoNota, $sumas['a_pagar']);
+        $this->assertSame($montos['comision_a_pagar'], $sumas['comision_a_pagar']);
     }
 
     #[Test]
