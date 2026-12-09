@@ -158,9 +158,6 @@ class CompraAgilComisionesServiceTest extends TestCase
         $ajustar->invokeArgs($service, [&$columnasPorLinea, $indicesQueCuentan, $filaNota]);
 
         $sumas = [
-            'total_costo' => 0,
-            'total_venta' => 0,
-            'costo_real_linea' => 0,
             'costo' => 0,
             'venta' => 0,
             'venta_12' => 0,
@@ -175,32 +172,26 @@ class CompraAgilComisionesServiceTest extends TestCase
             'comision_a_pagar' => 0,
         ];
         foreach ($columnasPorLinea as $cols) {
-            $sumas['total_costo'] += (int) $cols[9];
-            $sumas['total_venta'] += (int) $cols[11];
-            $sumas['costo_real_linea'] += (int) $cols[12];
-            $sumas['costo'] += (int) $cols[13];
-            $sumas['venta'] += (int) $cols[14];
-            $sumas['venta_12'] += (int) $cols[15];
-            $sumas['flete'] += (int) $cols[16];
-            $sumas['venta_sin_flete'] += (int) $cols[17];
-            $sumas['costo_real'] += (int) $cols[18];
-            $sumas['utilidad_real'] += (int) $cols[19];
-            $sumas['utilidad'] += (int) $cols[20];
-            $sumas['comision'] += (int) $cols[21];
-            $sumas['pago'] += (int) $cols[22];
-            $sumas['a_pagar'] += (int) $cols[23];
-            $sumas['comision_a_pagar'] += (int) $cols[24];
+            // índices: costo=10 … comisión a pagar=21
+            $sumas['costo'] += (int) $cols[10];
+            $sumas['venta'] += (int) $cols[11];
+            $sumas['venta_12'] += (int) $cols[12];
+            $sumas['flete'] += (int) $cols[13];
+            $sumas['venta_sin_flete'] += (int) $cols[14];
+            $sumas['costo_real'] += (int) $cols[15];
+            $sumas['utilidad_real'] += (int) $cols[16];
+            $sumas['utilidad'] += (int) $cols[17];
+            $sumas['comision'] += (int) $cols[18];
+            $sumas['pago'] += (int) $cols[19];
+            $sumas['a_pagar'] += (int) $cols[20];
+            $sumas['comision_a_pagar'] += (int) $cols[21];
         }
 
-        // Cada línea que cuenta debe traer montos propios (no todo en ceros salvo Pago).
         foreach ($indicesQueCuentan as $i) {
-            $this->assertGreaterThan(0, (int) $columnasPorLinea[$i][14], 'venta por línea');
-            $this->assertGreaterThan(0, (int) $columnasPorLinea[$i][18], 'costo real por línea');
+            $this->assertGreaterThan(0, (int) $columnasPorLinea[$i][11], 'venta por línea');
+            $this->assertGreaterThan(0, (int) $columnasPorLinea[$i][15], 'costo real por línea');
         }
 
-        $this->assertSame($montos['venta'], $sumas['total_venta']);
-        $this->assertSame($montos['costo_real'], $sumas['costo_real_linea']);
-        $this->assertSame($montos['costo_real'], $sumas['total_costo']);
         $this->assertSame($montos['costo'], $sumas['costo']);
         $this->assertSame($montos['venta'], $sumas['venta']);
         $this->assertSame($montos['venta_12'], $sumas['venta_12']);

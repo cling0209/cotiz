@@ -45,11 +45,11 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
         Líneas marcadas <em>sin comisión</em> no suman. El <strong>pago</strong> (${{ number_format($pagoFijo, 0, ',', '.') }}) es aparte si participó en MP
         e incluye también las no ganadas del mismo ejecutivo y zona.
         <strong>A pagar</strong> = comisión histórica + pago.
-        El Excel de productos calcula por <strong>cada línea</strong> los mismos conceptos del resumen
-        (Costo, Venta, Venta 1.2, Flete, Venta sin flete, Costo Real, Utilidad Real, Utilidad, Comisión, A pagar, Comisión a pagar).
-        Al sumar las líneas con <em>Cuenta en comisión = Sí</em> se obtiene el total de la nota / resumen.
-        El <strong>Pago</strong> de la nota va en la primera línea que cuenta (las demás en 0) para no multiplicarlo;
-        el Pago del resumen por ejecutivo puede ser mayor porque también incluye cotizaciones no ganadas.
+        Los Excel de detalle usan <strong>solo los mismos montos del resumen</strong>
+        (Costo, Venta, Venta 1.2, Flete, Venta sin flete, Costo Real, Utilidad Real, Utilidad, Comisión, Pago, A pagar, Comisión a pagar),
+        sin columnas duplicadas (Total costo / Total venta / Costo real línea / Flete DEX / Flete maestro).
+        En productos, cada línea calcula esos montos; al sumar las que <em>Cuenta en comisión = Sí</em> se obtiene la nota / resumen.
+        El <strong>Pago</strong> va una vez por cotización (primera línea que cuenta).
     </p>
 
     <form method="GET" action="{{ route('admin.compra-agil.resultados.comisiones') }}" class="card shadow-sm mb-3" data-no-loader>

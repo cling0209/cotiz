@@ -162,6 +162,7 @@ class CompraAgilComisionesService
 
             $out = fopen('php://output', 'w');
             $this->escribirPrefijoExcelCsv($out);
+            // Mismos conceptos de montos que el resumen (sin Flete DEX/maestro ni columnas duplicadas).
             $this->escribirFilaCsvExcel($out, [
                 'Nota',
                 'Fecha de creación',
@@ -185,11 +186,8 @@ class CompraAgilComisionesService
                 'Venta sin Flete',
                 'Costo Real',
                 'Utilidad Real',
-                'Flete DEX',
-                'Flete maestro',
                 'Utilidad',
                 'Comisión',
-                '% comisión',
                 'Pago',
                 'A pagar',
                 'Comisión a pagar',
@@ -218,11 +216,8 @@ class CompraAgilComisionesService
                     $fila->venta_sin_flete,
                     $fila->costo_real,
                     $fila->utilidad_real,
-                    $fila->flete_dex,
-                    $fila->flete_maestro,
                     $fila->utilidad,
                     $fila->comision_20,
-                    $fila->comision_pct_label,
                     $fila->pago,
                     $fila->a_pagar,
                     $fila->comision_a_pagar,
@@ -248,7 +243,7 @@ class CompraAgilComisionesService
 
             $out = fopen('php://output', 'w');
             $this->escribirPrefijoExcelCsv($out);
-            // Cada línea trae sus montos; al sumar (líneas que cuentan) = mismos totales del resumen.
+            // Producto + mismos conceptos de montos del resumen (sin Total costo/venta ni Costo real línea duplicados).
             $this->escribirFilaCsvExcel($out, [
                 'Nota',
                 'Fecha de creación',
@@ -271,10 +266,7 @@ class CompraAgilComisionesService
                 'Obs. cliente',
                 'Cantidad',
                 'Precio costo',
-                'Total costo',
                 'Precio unitario',
-                'Total venta',
-                'Costo real línea',
                 'Costo',
                 'Venta',
                 'Venta 1.2',
@@ -312,7 +304,7 @@ class CompraAgilComisionesService
                 $lineas = ($fila->seguimiento->nota?->detalle ?? collect())->sortBy('orden');
 
                 if ($lineas->isEmpty()) {
-                    $this->escribirFilaCsvExcel($out, array_merge($cabecera, array_fill(0, 27, '')));
+                    $this->escribirFilaCsvExcel($out, array_merge($cabecera, array_fill(0, 24, '')));
 
                     continue;
                 }
@@ -375,8 +367,6 @@ class CompraAgilComisionesService
         $precioCosto = (int) ($linea->prod_valor_costo ?? 0);
         $montos = $this->montosLineaComision($linea, $producto, $factor);
         $cuentaEnComision = $this->lineaIncluidaEnMontosComision($linea);
-        $totalCosto = $cuentaEnComision ? ($precioCosto * $cantidad) : 0;
-        $totalVenta = $cuentaEnComision ? ($precioUnitario * $cantidad) : 0;
 
         $conceptos = $cuentaEnComision
             ? $this->conceptosResumenPorLinea($montos, $pctCustom)
@@ -405,10 +395,7 @@ class CompraAgilComisionesService
             trim((string) ($linea->observacion_cliente ?? '')),
             $cantidad,
             $precioCosto,
-            $totalCosto,
             $precioUnitario,
-            $totalVenta,
-            $cuentaEnComision ? $montos['costo_real'] : 0,
             $conceptos['costo'],
             $conceptos['venta'],
             $conceptos['venta_12'],
@@ -489,19 +476,20 @@ class CompraAgilComisionesService
      */
     private function indicesConceptosResumenEnColumnasProducto(): array
     {
+        // Tras Código…Obs, Cantidad, Precio costo, Precio unitario.
         return [
-            'costo' => 13,
-            'venta' => 14,
-            'venta_12' => 15,
-            'flete' => 16,
-            'venta_sin_flete' => 17,
-            'costo_real' => 18,
-            'utilidad_real' => 19,
-            'utilidad' => 20,
-            'comision' => 21,
-            'pago' => 22,
-            'a_pagar' => 23,
-            'comision_a_pagar' => 24,
+            'costo' => 10,
+            'venta' => 11,
+            'venta_12' => 12,
+            'flete' => 13,
+            'venta_sin_flete' => 14,
+            'costo_real' => 15,
+            'utilidad_real' => 16,
+            'utilidad' => 17,
+            'comision' => 18,
+            'pago' => 19,
+            'a_pagar' => 20,
+            'comision_a_pagar' => 21,
         ];
     }
 
