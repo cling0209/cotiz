@@ -2426,15 +2426,46 @@ window.COTIZ_PDFJS_WORKER_URL = @json(asset('js/pdf.worker.min.js?v=1'));
     const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
     let agregandoLinea = false;
 
+    function mensajeErrorAgregarLinea(json, res) {
+        if (json?.errors && typeof json.errors === 'object') {
+            for (const value of Object.values(json.errors)) {
+                const texto = Array.isArray(value) ? value[0] : value;
+                if (texto) {
+                    return String(texto).replace(/\s+/g, ' ').trim();
+                }
+            }
+        }
+        const desdeJson = extraerMensajeError(json, '');
+        if (desdeJson) {
+            return String(desdeJson).replace(/\s+/g, ' ').trim();
+        }
+        if (res?.status === 419) {
+            return 'La sesión expiró. Recargue la página.';
+        }
+        if (res?.status === 403) {
+            return 'No tiene permiso para agregar el producto.';
+        }
+        if (res?.status) {
+            return 'No se pudo agregar la línea (HTTP ' + res.status + ').';
+        }
+        return 'No se pudo agregar la línea.';
+    }
+
+    function textoErrorProducto(prodItem, motivo) {
+        const codigo = codigoProductoTexto(prodItem) || 'sin código';
+        const limpio = String(motivo || 'No se pudo agregar la línea.').replace(/\s+/g, ' ').trim().replace(/\.+$/, '');
+        return codigo + ' (' + limpio + ')';
+    }
+
     async function agregarProducto(p, options = {}) {
         const quiet = options.quiet === true;
         const inBatch = options.inBatch === true;
 
         if (!p?.prod_item) {
-            return false;
+            return { ok: false, error: 'Producto sin código.' };
         }
         if (agregandoLinea && !inBatch) {
-            return false;
+            return { ok: false, error: 'Espere a que termine el agregado en curso.' };
         }
 
         const cantidad = document.getElementById('modal-cantidad')?.value || '1';
@@ -2480,26 +2511,28 @@ window.COTIZ_PDFJS_WORKER_URL = @json(asset('js/pdf.worker.min.js?v=1'));
                         sessionStorage.removeItem('page-loader-pending');
                     } catch (e) {}
                 }
-                return true;
+                return { ok: true };
             }
 
+            const mensaje = mensajeErrorAgregarLinea(json, res);
             if (!quiet) {
                 ocultarLoaderCotiz();
                 try {
                     sessionStorage.removeItem('page-loader-pending');
                 } catch (e) {}
-                dlgAlert(json.error || json.message || 'No se pudo agregar la línea.', { title: 'Error', type: 'danger' });
+                dlgAlert(mensaje, { title: 'Error', type: 'danger' });
             }
-            return false;
+            return { ok: false, error: mensaje };
         } catch (err) {
+            const mensaje = 'Error de conexión al agregar producto.';
             if (!quiet) {
                 ocultarLoaderCotiz();
                 try {
                     sessionStorage.removeItem('page-loader-pending');
                 } catch (e) {}
-                dlgAlert('Error de conexión al agregar producto.', { title: 'Error', type: 'danger' });
+                dlgAlert(mensaje, { title: 'Error', type: 'danger' });
             }
-            return false;
+            return { ok: false, error: mensaje };
         } finally {
             if (!inBatch) {
                 agregandoLinea = false;
@@ -2756,11 +2789,11 @@ window.COTIZ_PDFJS_WORKER_URL = @json(asset('js/pdf.worker.min.js?v=1'));
 
         for (const p of seleccionados) {
             const result = await agregarProducto(p, { quiet: true, inBatch: true });
-            if (result) {
+            if (result?.ok) {
                 ok++;
             } else {
                 fail++;
-                errores.push(codigoProductoTexto(p.prod_item));
+                errores.push(textoErrorProducto(p.prod_item, result?.error));
             }
         }
 
@@ -2786,7 +2819,12 @@ window.COTIZ_PDFJS_WORKER_URL = @json(asset('js/pdf.worker.min.js?v=1'));
             type: fail === seleccionados.length ? 'danger' : 'warning',
         });
         if (modalEstado) {
-            setModalBuscarEstado('Algunos productos no se pudieron agregar. Revise la selección.', false);
+            setModalBuscarEstado(
+                fail === 1 && errores.length
+                    ? errores[0]
+                    : 'Algunos productos no se pudieron agregar. Revise la selección.',
+                false
+            );
         }
     }
 
