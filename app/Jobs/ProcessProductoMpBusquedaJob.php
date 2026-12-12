@@ -2,8 +2,8 @@
 
 namespace App\Jobs;
 
-use App\Models\NotaMpCorrida;
 use App\Models\ProductoMpBusquedaCorrida;
+use App\Services\NotaMpResultadosService;
 use App\Services\ProductoMpBusquedaService;
 use App\Support\RenderKeepAlive;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -52,10 +52,7 @@ class ProcessProductoMpBusquedaJob implements ShouldQueue
             return;
         }
 
-        if (NotaMpCorrida::query()
-            ->masivas()
-            ->where('estado', 'running')
-            ->exists()) {
+        if (app(NotaMpResultadosService::class)->consultaMasivaBloqueaPipeline()) {
             self::dispatch($this->corridaId)->delay(now()->addSeconds(45));
 
             return;

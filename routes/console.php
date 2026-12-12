@@ -10,6 +10,14 @@ Artisan::command('inspire', function () {
 
 $tz = config('app.timezone', 'America/Santiago');
 
+// Consulta MP marcada "running" sin job: reanudar o cerrar sin esperar a que alguien abra la pantalla.
+Schedule::call(function () {
+    app(\App\Services\NotaMpResultadosService::class)->reanudarConsultasColgadas();
+})
+    ->everyFiveMinutes()
+    ->name('reanudar-consultas-mp-colgadas')
+    ->withoutOverlapping(4);
+
 // Reintento periódico de sync al par solo como red de seguridad (no mientras corre el pipeline).
 Schedule::command('oportunidad:sync-encontradas-par')
     ->everyThirtyMinutes()

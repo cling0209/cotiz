@@ -2,8 +2,8 @@
 
 namespace App\Jobs;
 
-use App\Models\NotaMpCorrida;
 use App\Models\OportunidadBusquedaCorrida;
+use App\Services\NotaMpResultadosService;
 use App\Services\OportunidadBusquedaService;
 use App\Support\RenderKeepAlive;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -54,11 +54,8 @@ class ProcessOportunidadBusquedaJob implements ShouldQueue
             return;
         }
 
-        // Pipeline: no competir con la consulta masiva de resultados MP.
-        if (NotaMpCorrida::query()
-            ->masivas()
-            ->where('estado', 'running')
-            ->exists()) {
+        // No competir con una consulta masiva que sí tenga job. Una corrida "running" sin worker no bloquea.
+        if (app(NotaMpResultadosService::class)->consultaMasivaBloqueaPipeline()) {
             self::dispatch($this->corridaId)->delay(now()->addSeconds(45));
 
             return;

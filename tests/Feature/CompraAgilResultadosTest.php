@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\ProcessNotaMpCorridaJob;
 use App\Models\Maeprod;
 use App\Models\Nota;
 use App\Models\NotaDetalle;
@@ -4004,5 +4005,58 @@ class CompraAgilResultadosTest extends TestCase
             $ansi('Código producto maestro;Descripción maestro;Producto Agile (MP)'),
             trim($lines[1])
         );
+    }
+
+    public function test_consulta_running_sin_job_no_bloquea_el_pipeline_y_se_reanuda_si_esta_colgada(): void
+    {
+        Queue::fake();
+
+        $corrida = NotaMpCorrida::query()->create([
+            'usuario' => 'sistema',
+            'inicio' => now()->subHours(6),
+            'estado' => 'running',
+            'total_notas' => 2,
+            'notas_procesadas' => 1,
+            'pendientes_json' => [
+                ['nronota' => 1, 'codigo' => '1-1-COT26'],
+                ['nronota' => 2, 'codigo' => '2-1-COT26'],
+            ],
+        ]);
+        DB::table('nota_mp_corridas')->where('id', $corrida->id)->update([
+            'inicio' => now()->subHours(6),
+            'updated_at' => now()->subHours(6),
+        ]);
+
+        $service = app(NotaMpResultadosService::class);
+
+        $this->assertFalse($service->consultaMasivaBloqueaPipeline());
+        Queue::assertPushed(ProcessNotaMpCorridaJob::class, fn ($job) => $job->corridaId === $corrida->id);
+    }
+
+    public function test_consulta_running_con_job_en_cola_si_bloquea_el_pipeline(): void
+    {
+        $corrida = NotaMpCorrida::query()->create([
+            'usuario' => 'sistema',
+            'inicio' => now(),
+            'estado' => 'running',
+            'total_notas' => 2,
+            'notas_procesadas' => 0,
+            'pendientes_json' => [
+                ['nronota' => 1, 'codigo' => '1-1-COT26'],
+                ['nronota' => 2, 'codigo' => '2-1-COT26'],
+            ],
+        ]);
+
+        DB::table('jobs')->insert([
+            'queue' => 'default',
+            'payload' => 'ProcessNotaMpCorridaJob i:'.$corrida->id.';',
+            'attempts' => 0,
+            'reserved_at' => null,
+            'available_at' => time(),
+            'created_at' => time(),
+        ]);
+
+        $this->assertTrue(app(NotaMpResultadosService::class)->consultaMasivaBloqueaPipeline());
+        $this->assertSame('running', $corrida->fresh()->estado);
     }
 }

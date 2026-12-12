@@ -2,10 +2,10 @@
 
 namespace App\Console\Commands;
 
-use App\Models\NotaMpCorrida;
 use App\Models\OportunidadAdjuntoCorrida;
 use App\Models\OportunidadBusquedaCorrida;
 use App\Models\OportunidadVinculoCorrida;
+use App\Services\NotaMpResultadosService;
 use App\Services\OportunidadAdjuntoCorridaService;
 use App\Services\OportunidadBusquedaService;
 use App\Services\OportunidadEncontradaRelayService;
@@ -54,7 +54,7 @@ class SyncOportunidadEncontradasParCommand extends Command
 
     private function pipelineEnCurso(): bool
     {
-        if (NotaMpCorrida::query()->masivas()->where('estado', 'running')->exists()) {
+        if (app(NotaMpResultadosService::class)->consultaMasivaBloqueaPipeline()) {
             return true;
         }
 

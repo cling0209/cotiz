@@ -2,9 +2,9 @@
 
 namespace App\Jobs;
 
-use App\Models\NotaMpCorrida;
 use App\Models\OportunidadBusquedaCorrida;
 use App\Models\OportunidadVinculoCorrida;
+use App\Services\NotaMpResultadosService;
 use App\Services\OportunidadAdjuntoCorridaService;
 use App\Services\OportunidadBusquedaService;
 use App\Services\OportunidadVinculoService;
@@ -55,10 +55,7 @@ class ProcessOportunidadAdjuntoJob implements ShouldQueue
             return;
         }
 
-        if (NotaMpCorrida::query()
-            ->masivas()
-            ->where('estado', 'running')
-            ->exists()) {
+        if (app(NotaMpResultadosService::class)->consultaMasivaBloqueaPipeline()) {
             self::dispatch($this->corridaId)->delay(now()->addSeconds(45));
 
             return;

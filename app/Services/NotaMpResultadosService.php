@@ -110,6 +110,53 @@ class NotaMpResultadosService
     }
 
     /**
+     * El pipeline (búsqueda, vinculación, adjuntos) solo debe ceder el turno si la consulta
+     * masiva tiene un job en la cola. Una corrida en "running" sin worker no bloquea: se reanuda o se cierra.
+     */
+    public function consultaMasivaBloqueaPipeline(): bool
+    {
+        $this->reanudarConsultasColgadas();
+
+        $corridas = NotaMpCorrida::query()
+            ->masivas()
+            ->where('estado', 'running')
+            ->orderByDesc('id')
+            ->get();
+
+        foreach ($corridas as $corrida) {
+            if ($this->jobResultadosMpEncolado($corrida->id)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Red de seguridad: la pantalla de resultados ya llama a liberarCorridaColgadaIfNeeded,
+     * pero si nadie la abre la corrida queda "running" y el resto del pipeline espera para siempre.
+     */
+    public function reanudarConsultasColgadas(): void
+    {
+        $corridas = NotaMpCorrida::query()
+            ->masivas()
+            ->where('estado', 'running')
+            ->orderByDesc('id')
+            ->get();
+
+        foreach ($corridas as $corrida) {
+            try {
+                $this->liberarCorridaColgadaIfNeeded($corrida);
+            } catch (\Throwable $e) {
+                Log::warning('No se pudo reanudar consulta MP colgada', [
+                    'corrida_id' => $corrida->id,
+                    'message' => $e->getMessage(),
+                ]);
+            }
+        }
+    }
+
+    /**
      * Si una nota supera el tiempo máximo sin avanzar, registra fallo y encola la siguiente.
      */
     public function liberarNotaColgadaIfNeeded(NotaMpCorrida $corrida): bool
