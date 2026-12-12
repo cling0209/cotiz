@@ -16,8 +16,8 @@ class ProcessOportunidadBusquedaJob implements ShouldQueue
 {
     use Queueable;
 
-    /** Una página MP + match rápido; margen si MP demora. */
-    public int $timeout = 180;
+    /** Una página MP, match por título y fichas de las que no calzaron. */
+    public int $timeout = 240;
 
     public int $tries = 5;
 
@@ -36,7 +36,7 @@ class ProcessOportunidadBusquedaJob implements ShouldQueue
         return [
             (new WithoutOverlapping('oportunidad-busqueda-'.$this->corridaId))
                 ->releaseAfter(15)
-                ->expireAfter(180),
+                ->expireAfter(240),
         ];
     }
 

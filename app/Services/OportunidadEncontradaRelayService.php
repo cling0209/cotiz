@@ -2226,6 +2226,8 @@ class OportunidadEncontradaRelayService
                 'estado_codigo' => (string) ($item['estado_codigo'] ?? ''),
                 'estado_glosa' => (string) ($item['estado_glosa'] ?? ''),
                 'palabras_coinciden' => $palabras,
+                'coincidencia_origen' => (string) ($item['coincidencia_origen'] ?? ''),
+                'coincidencia_detalle' => (string) ($item['coincidencia_detalle'] ?? ''),
                 'cantidad_productos' => isset($item['cantidad_productos'])
                     ? (int) $item['cantidad_productos']
                     : null,
@@ -2302,6 +2304,13 @@ class OportunidadEncontradaRelayService
             'indice_region_config' => (int) ($item['indice_region_config'] ?? 999),
             'found_by' => null,
         ];
+
+        $origen = (string) ($item['coincidencia_origen'] ?? '');
+        if ($origen === 'titulo' || $origen === 'detalle') {
+            $detalle = mb_substr(trim((string) ($item['coincidencia_detalle'] ?? '')), 0, 500);
+            $attrs['coincidencia_origen'] = $origen;
+            $attrs['coincidencia_detalle'] = $origen === 'detalle' && $detalle !== '' ? $detalle : null;
+        }
 
         if (array_key_exists('vinculo_completo', $item)) {
             $attrs['vinculo_completo'] = (bool) $item['vinculo_completo'];

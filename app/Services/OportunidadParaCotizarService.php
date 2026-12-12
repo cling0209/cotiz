@@ -14,11 +14,15 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 class OportunidadParaCotizarService
 {
     private const CACHE_SEGUNDOS = 60;
+
+    /** Tope de tiempo para abrir fichas dentro de una página del listado. */
+    private ?float $fichaPresupuestoHasta = null;
 
     public const REGION_TAMANO_PAGINA = 50;
 
@@ -697,6 +701,9 @@ class OportunidadParaCotizarService
                 if (($attrs['cantidad_productos'] ?? null) === null && $existente->cantidad_productos !== null) {
                     unset($attrs['cantidad_productos']);
                 }
+                if (($existente->coincidencia_origen ?? '') === 'titulo' && ($attrs['coincidencia_origen'] ?? '') === 'detalle') {
+                    unset($attrs['coincidencia_origen'], $attrs['coincidencia_detalle']);
+                }
                 $existente->fill($attrs);
                 $existente->save();
                 $guardadas++;
@@ -728,7 +735,7 @@ class OportunidadParaCotizarService
     {
         $region = isset($item['region']) ? (int) $item['region'] : null;
 
-        return [
+        $attrs = [
             'codigo' => strtoupper(trim((string) ($item['codigo'] ?? ''))),
             'nombre' => mb_substr(trim((string) ($item['nombre'] ?? '')), 0, 500) ?: null,
             'organismo' => mb_substr(trim((string) ($item['organismo'] ?? '')), 0, 500) ?: null,
@@ -754,6 +761,15 @@ class OportunidadParaCotizarService
                 ?? CompraAgilRegionScope::indiceEnConfig($region)),
             'found_by' => $userId,
         ];
+
+        if (array_key_exists('coincidencia_origen', $item)) {
+            $origen = (string) $item['coincidencia_origen'] === 'detalle' ? 'detalle' : 'titulo';
+            $detalle = mb_substr(trim((string) ($item['coincidencia_detalle'] ?? '')), 0, 500);
+            $attrs['coincidencia_origen'] = $origen;
+            $attrs['coincidencia_detalle'] = $origen === 'detalle' && $detalle !== '' ? $detalle : null;
+        }
+
+        return $attrs;
     }
 
     private function parseFechaNullable(mixed $valor): ?Carbon
@@ -873,6 +889,100 @@ class OportunidadParaCotizarService
      * @param  array<string, mixed>  $resumen
      * @param  array<string, mixed>|null  $crudo  ítem crudo API (opcional)
      */
+    /**
+     * Frases que aparecen en el nombre o la descripción de un producto de la ficha pública.
+     * No abre PDF, Word ni Excel. Null si no hay calce o la ficha no responde.
+     *
+     * @param  list<string>  $palabras
+     * @param  array<string, list<string>>|null  $exclusiones
+     * @return array{frases: list<string>, detalle: string, cantidad: int}|null
+     */
+    public function coincidirFrasesEnFichaPublica(string $codigo, array $palabras, ?array $exclusiones = null): ?array
+    {
+        $codigo = strtoupper(trim($codigo));
+        if ($codigo === '' || $palabras === [] || ! $this->puedeAbrirFichaProducto()) {
+            return null;
+        }
+
+        $cacheKey = 'oportunidad_ficha_publica:'.$codigo;
+        $payload = Cache::get($cacheKey);
+        if (! is_array($payload)) {
+            try {
+                $payload = $this->api->detalleDesdeBuscadorPublico(
+                    $codigo,
+                    (int) config('cotiz.mercadopublico.oportunidad_ficha_timeout_segundos', 8),
+                );
+            } catch (\Throwable $e) {
+                Log::info('Oportunidad: ficha pública sin productos para el match', [
+                    'codigo' => $codigo,
+                    'error' => mb_substr($e->getMessage(), 0, 160),
+                ]);
+
+                return null;
+            }
+            Cache::put($cacheKey, $payload, now()->addHours(6));
+        }
+
+        $lineas = $this->mapper->fromDetalle($payload)['lineas'] ?? [];
+        if (! is_array($lineas) || $lineas === []) {
+            return null;
+        }
+
+        $frases = [];
+        $textos = [];
+        foreach ($lineas as $linea) {
+            if (! is_array($linea)) {
+                continue;
+            }
+            $texto = trim((string) ($linea['descripcion'] ?? ''));
+            $categoria = trim((string) ($linea['categoria'] ?? ''));
+            $busqueda = trim($texto.' '.$categoria);
+            if ($busqueda === '') {
+                continue;
+            }
+            $coinciden = $this->frasesQueCoinciden($palabras, [
+                'nombre' => $busqueda,
+                'organismo' => '',
+                'comuna' => '',
+                'nombre_region' => '',
+            ], null, $exclusiones);
+            if ($coinciden === []) {
+                continue;
+            }
+            foreach ($coinciden as $frase) {
+                $frases[$frase] = $frase;
+            }
+            $visible = $texto !== '' ? $texto : $categoria;
+            if ($visible !== '' && ! in_array($visible, $textos, true)) {
+                $textos[] = $visible;
+            }
+        }
+
+        if ($frases === []) {
+            return null;
+        }
+
+        return [
+            'frases' => array_values($frases),
+            'detalle' => mb_substr(implode(' · ', $textos), 0, 500),
+            'cantidad' => count($lineas),
+        ];
+    }
+
+    private function puedeAbrirFichaProducto(): bool
+    {
+        if (! (bool) config('cotiz.mercadopublico.oportunidad_buscar_en_ficha', true)) {
+            return false;
+        }
+
+        if ($this->fichaPresupuestoHasta === null) {
+            $seg = (int) config('cotiz.mercadopublico.oportunidad_ficha_presupuesto_segundos', 100);
+            $this->fichaPresupuestoHasta = microtime(true) + $seg;
+        }
+
+        return microtime(true) < $this->fichaPresupuestoHasta;
+    }
+
     public function fraseApareceEnTexto(string $frase, array $resumen, ?array $crudo = null): bool
     {
         $frase = trim($frase);
@@ -1667,6 +1777,21 @@ class OportunidadParaCotizarService
                     $cambioDesde,
                 )) {
                     $coinciden = $this->frasesQueCoinciden($palabras, $resumen, $item, $exclusiones);
+                    $origenCoincidencia = 'titulo';
+                    $detalleCoincidencia = null;
+                    $cantidadFicha = null;
+                    if ($coinciden === []
+                        && $this->estaVigente($resumen['fecha_cierre'] ?? null)
+                        && ! isset($tomadasSet[$codigo])
+                    ) {
+                        $porFicha = $this->coincidirFrasesEnFichaPublica($codigo, $palabras, $exclusiones);
+                        if ($porFicha !== null) {
+                            $coinciden = $porFicha['frases'];
+                            $origenCoincidencia = 'detalle';
+                            $detalleCoincidencia = $porFicha['detalle'];
+                            $cantidadFicha = $porFicha['cantidad'];
+                        }
+                    }
                     if ($coinciden !== []
                         && $this->estaVigente($resumen['fecha_cierre'] ?? null)
                         && ! isset($tomadasSet[$codigo])
@@ -1687,7 +1812,9 @@ class OportunidadParaCotizarService
                         } else {
                             $regionItem = isset($resumen['region']) ? (int) $resumen['region'] : null;
                             $resumen['palabras_coinciden'] = $coinciden;
-                            $resumen['cantidad_productos'] = null;
+                            $resumen['coincidencia_origen'] = $origenCoincidencia;
+                            $resumen['coincidencia_detalle'] = $detalleCoincidencia;
+                            $resumen['cantidad_productos'] = $cantidadFicha;
                             $resumen['indice_region_config'] = CompraAgilRegionScope::indiceEnConfig($regionItem);
                             $resumen['distancia_santiago'] = CompraAgilRegionScope::distanciaASantiago($regionItem);
                             $resumen['guardada'] = true;
@@ -1898,8 +2025,26 @@ class OportunidadParaCotizarService
                 $this->mapper->resumenListadoItem($item),
             );
 
-            if ($this->frasesQueCoinciden([$frase], $resumen, $item, $exclusiones) === []) {
-                continue;
+            $coincidenFrase = $this->frasesQueCoinciden([$frase], $resumen, $item, $exclusiones);
+            $origenCoincidencia = 'titulo';
+            $detalleCoincidencia = null;
+            $cantidadFicha = null;
+            if ($coincidenFrase === []) {
+                if (! $this->esPublicadaEnVentanaBusqueda(
+                    $resumen['fecha_publicacion'] ?? null,
+                    $dia,
+                    $cambioDesde,
+                ) || ! $this->estaVigente($resumen['fecha_cierre'] ?? null) || isset($tomadasSet[$codigo])) {
+                    continue;
+                }
+                $porFicha = $this->coincidirFrasesEnFichaPublica($codigo, [$frase], $exclusiones);
+                if ($porFicha === null) {
+                    continue;
+                }
+                $coincidenFrase = $porFicha['frases'];
+                $origenCoincidencia = 'detalle';
+                $detalleCoincidencia = $porFicha['detalle'];
+                $cantidadFicha = $porFicha['cantidad'];
             }
 
             if (! $this->esPublicadaEnVentanaBusqueda(
@@ -1922,8 +2067,10 @@ class OportunidadParaCotizarService
             }
 
             $regionItem = isset($resumen['region']) ? (int) $resumen['region'] : null;
-            $resumen['palabras_coinciden'] = [$frase];
-            $resumen['cantidad_productos'] = $this->obtenerCantidadProductosReal($codigo);
+            $resumen['palabras_coinciden'] = $coincidenFrase !== [] ? $coincidenFrase : [$frase];
+            $resumen['coincidencia_origen'] = $origenCoincidencia;
+            $resumen['coincidencia_detalle'] = $detalleCoincidencia;
+            $resumen['cantidad_productos'] = $cantidadFicha ?? $this->obtenerCantidadProductosReal($codigo);
             $resumen['indice_region_config'] = CompraAgilRegionScope::indiceEnConfig($regionItem);
             $resumen['distancia_santiago'] = CompraAgilRegionScope::distanciaASantiago($regionItem);
             $resumen['guardada'] = true;

@@ -39,6 +39,7 @@ abstract class TestCase extends BaseTestCase
         parent::setUp();
 
         $this->withoutMiddleware(ValidateCsrfToken::class);
+        config(['cotiz.mercadopublico.oportunidad_buscar_en_ficha' => false]);
     }
 
     /**

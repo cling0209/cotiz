@@ -418,6 +418,10 @@ return [
         // Tope de seguridad. La búsqueda sigue mientras MP traiga página llena (50);
         // el piso 200 ignora un env viejo de 8/20 que cortaba Metropolitana.
         'oportunidad_max_paginas' => max(200, min(500, (int) env('MERCADOPUBLICO_OPORTUNIDAD_MAX_PAGINAS', 200))),
+        // Si el título no trae la frase, abrir la ficha pública y buscar en los productos.
+        'oportunidad_buscar_en_ficha' => filter_var(env('OPORTUNIDAD_BUSCAR_EN_FICHA', true), FILTER_VALIDATE_BOOL),
+        'oportunidad_ficha_timeout_segundos' => max(3, min(20, (int) env('OPORTUNIDAD_FICHA_TIMEOUT_SEG', 8))),
+        'oportunidad_ficha_presupuesto_segundos' => max(30, min(180, (int) env('OPORTUNIDAD_FICHA_PRESUPUESTO_SEG', 100))),
         // Segundos sin update_at para considerar la corrida colgada (worker caído o HTTP trabado).
         // Con 1 job = 1 página, 90s era agresivo y reencolaba mientras aún procesaba.
         'oportunidad_corrida_stalled_segundos' => max(60, (int) env('MERCADOPUBLICO_OPORTUNIDAD_STALLED_SEG', 180)),

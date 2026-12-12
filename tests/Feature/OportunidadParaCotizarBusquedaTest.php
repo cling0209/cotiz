@@ -214,6 +214,114 @@ class OportunidadParaCotizarBusquedaTest extends TestCase
         Carbon::setTestNow();
     }
 
+    public function test_frase_en_producto_de_la_ficha_se_guarda_por_detalle(): void
+    {
+        config([
+            'app.timezone' => 'America/Santiago',
+            'cotiz.mercadopublico.ticket' => 'ticket-test',
+            'cotiz.mercadopublico.base_url' => 'https://api2.mercadopublico.cl',
+            'cotiz.mercadopublico.regiones' => [13],
+            'cotiz.mercadopublico.oportunidad_buscar_en_ficha' => true,
+            'cotiz.mercadopublico.oportunidad_ficha_presupuesto_segundos' => 100,
+        ]);
+        Carbon::setTestNow(Carbon::parse('2026-07-15 12:00:00', 'America/Santiago'));
+
+        $user = User::factory()->create([
+            'username' => 'admin',
+            'perfil' => User::PERFIL_SUPERADMIN,
+        ]);
+        OportunidadPalabraClave::query()->create([
+            'frase' => 'resma',
+            'orden' => 1,
+            'created_by' => $user->id,
+        ]);
+
+        Http::fake(function ($request) {
+            $url = $request->url();
+            if (str_contains($url, 'buscador.mercadopublico.cl')) {
+                $query = [];
+                parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+                $code = strtoupper((string) ($query['code'] ?? ''));
+                $producto = $code === '2000-1-COT26'
+                    ? ['codigo_producto' => '1', 'nombre' => 'Resma', 'descripcion' => 'Resma papel carta 500 hojas', 'cantidad' => 20]
+                    : ['codigo_producto' => '2', 'nombre' => 'Silla', 'descripcion' => 'Silla escolar', 'cantidad' => 4];
+
+                return Http::response([
+                    'success' => 'OK',
+                    'payload' => [
+                        'codigo' => $code,
+                        'nombre' => 'Materiales',
+                        'productos_solicitados' => [$producto],
+                        'informacion_institucion' => ['organismo_comprador' => 'Colegio'],
+                    ],
+                ], 200);
+            }
+
+            return Http::response([
+                'success' => 'OK',
+                'payload' => [
+                    'items' => [
+                        $this->itemListadoOportunidad('2000-1-COT26', 'Materiales de oficina'),
+                        $this->itemListadoOportunidad('2000-2-COT26', 'Resma de papel bond'),
+                        $this->itemListadoOportunidad('2000-3-COT26', 'Sillas para biblioteca'),
+                    ],
+                    'paginacion' => [],
+                ],
+            ], 200);
+        });
+
+        $resultado = $this->app->make(OportunidadParaCotizarService::class)
+            ->ejecutarPaso('resma', 13, [], $user->id, '2026-07-15');
+
+        $codigos = array_column($resultado['items'], 'codigo');
+        $this->assertEqualsCanonicalizing(['2000-1-COT26', '2000-2-COT26'], $codigos);
+
+        $this->assertDatabaseHas('oportunidad_encontradas', [
+            'codigo' => '2000-1-COT26',
+            'coincidencia_origen' => 'detalle',
+            'coincidencia_detalle' => 'Resma papel carta 500 hojas',
+        ]);
+        $this->assertDatabaseHas('oportunidad_encontradas', [
+            'codigo' => '2000-2-COT26',
+            'coincidencia_origen' => 'titulo',
+        ]);
+        $this->assertDatabaseMissing('oportunidad_encontradas', [
+            'codigo' => '2000-3-COT26',
+        ]);
+
+        Http::assertSent(function ($request) {
+            return str_contains($request->url(), 'buscador.mercadopublico.cl')
+                && str_contains($request->url(), '2000-1-COT26');
+        });
+        Http::assertNotSent(function ($request) {
+            return str_contains($request->url(), 'buscador.mercadopublico.cl')
+                && str_contains($request->url(), '2000-2-COT26');
+        });
+
+        Carbon::setTestNow();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function itemListadoOportunidad(string $codigo, string $nombre): array
+    {
+        return [
+            'codigo' => $codigo,
+            'nombre' => $nombre,
+            'fechas' => [
+                'fecha_publicacion' => '2026-07-15T09:00:00-04:00',
+                'fecha_cierre' => '2026-07-16T18:00:00-04:00',
+            ],
+            'montos' => ['monto_disponible_clp' => 100000],
+            'institucion' => [
+                'region' => 13,
+                'comuna' => 'Santiago',
+                'organismo_comprador' => 'Colegio',
+            ],
+        ];
+    }
+
     public function test_paso_error_incluye_consulta_debug(): void
     {
         config([

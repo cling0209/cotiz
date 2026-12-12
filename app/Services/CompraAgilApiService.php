@@ -156,14 +156,16 @@ class CompraAgilApiService
      *
      * @return array<string, mixed>
      */
-    public function detalleDesdeBuscadorPublico(string $codigo): array
+    public function detalleDesdeBuscadorPublico(string $codigo, ?int $timeoutSegundos = null): array
     {
         $codigo = strtoupper(trim($codigo));
         $base = rtrim((string) config('cotiz.mercadopublico.buscador_api_base', 'https://api.buscador.mercadopublico.cl'), '/');
         $apiKey = trim((string) config('cotiz.mercadopublico.buscador_api_key', ''));
+        $timeout = $timeoutSegundos ?? max(10, (int) config('cotiz.mercadopublico.buscador_api_timeout_segundos', 35));
+        $timeout = max(3, min(60, $timeout));
 
-        $pending = Http::connectTimeout(10)
-            ->timeout(max(10, (int) config('cotiz.mercadopublico.buscador_api_timeout_segundos', 35)))
+        $pending = Http::connectTimeout(min(5, $timeout))
+            ->timeout($timeout)
             ->withHeaders(array_filter([
                 'x-api-key' => $apiKey,
                 'Origin' => 'https://buscador.mercadopublico.cl',

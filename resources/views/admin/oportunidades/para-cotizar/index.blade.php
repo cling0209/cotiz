@@ -1164,7 +1164,10 @@
                 return true;
             }
             const frases = Array.isArray(item.palabras_coinciden) ? item.palabras_coinciden : [];
-            return frases.some((f) => normalizarTexto(f).includes(criterio));
+            if (frases.some((f) => normalizarTexto(f).includes(criterio))) {
+                return true;
+            }
+            return normalizarTexto(item.coincidencia_detalle).includes(criterio);
         }
 
         function itemVinculoProcesado(item) {
@@ -2838,6 +2841,8 @@
                 'Nombre',
                 'Region',
                 'Palabra clave',
+                'Encontrada en',
+                'Texto producto',
                 'Organismo',
                 'Productos',
                 'Fecha publicacion',
@@ -2846,6 +2851,9 @@
             ];
             const rows = items.map((item) => {
                 const frases = frasesOrdenadas(item.palabras_coinciden).join(' | ');
+                const origenCsv = item.coincidencia_origen === 'detalle'
+                    ? 'Detalle'
+                    : (item.coincidencia_origen === 'titulo' ? 'Título' : '');
                 const tieneCantidad = item.cantidad_productos != null && item.cantidad_productos !== '';
                 const cantidadNum = tieneCantidad ? Number(item.cantidad_productos) : '';
                 return [
@@ -2853,6 +2861,8 @@
                     String(item.nombre || '').trim(),
                     String(item.nombre_region || '').trim(),
                     frases,
+                    origenCsv,
+                    String(item.coincidencia_detalle || '').trim(),
                     String(item.organismo || '').trim(),
                     Number.isFinite(cantidadNum) ? cantidadNum : '',
                     fmtFecha(item.fecha_publicacion),
@@ -2934,6 +2944,12 @@
                 const fraseBajoCodigo = frases.length ?
                     `<div class="opc-meta mt-1">Encontrada con: <strong>${escapeHtml(frases.join(', '))}</strong></div>` :
                     '';
+                const detalleProducto = String(item.coincidencia_detalle || '').trim();
+                const origenHtml = item.coincidencia_origen === 'detalle'
+                    ? `<div class="opc-meta mt-1">Encontrada por detalle${detalleProducto ? `: <strong>${escapeHtml(detalleProducto)}</strong>` : ''}</div>`
+                    : (item.coincidencia_origen === 'titulo'
+                        ? `<div class="opc-meta mt-1">Encontrada por t&iacute;tulo</div>`
+                        : '');
                 const productosBajoCodigo = tieneCantidad && !Number.isNaN(cantidadNum) ?
                     `<div class="opc-meta mt-1">Productos: <strong class="tabular-nums">${escapeHtml(String(cantidadNum))}</strong></div>` :
                     '';
@@ -3018,6 +3034,7 @@
                     <span class="text-nowrap"><code>${codigoSolo}</code>${btnCopiarCodigo}${vistoHtml}${iaHtml}</span>
                     ${nombreHtml}
                     ${fraseBajoCodigo}
+                    ${origenHtml}
                     ${productosBajoCodigo}
                     ${vinculoHtml}
                     ${listaAdjuntos}
