@@ -74,7 +74,7 @@
     <form method="post" action="{{ route('admin.cotizaciones.update', $nota->nronota) }}" id="form-cotizacion" data-no-loader>
         @csrf
         @foreach($cotizacionListadoQuery as $retornoKey => $retornoValor)
-            <input type="hidden" name="{{ $retornoKey }}" value="{{ $retornoValor }}">
+            <input type="hidden" name="{{ $retornoKey }}" value="{{ $retornoValor }}" data-retorno-listado>
         @endforeach
         @if($esInterna)
             <input type="hidden" name="es_interna" id="es_interna" value="1">
@@ -1386,7 +1386,8 @@ window.COTIZ_PDFJS_WORKER_URL = @json(asset('js/pdf.worker.min.js?v=1'));
 
     function collectCabeceraFromForm() {
         const form = document.getElementById('form-cotizacion');
-        const val = (name) => form?.querySelector('[name="' + name + '"]')?.value ?? '';
+        // Los hidden de retorno al listado (filtro «ocompra», etc.) comparten nombre con campos reales.
+        const val = (name) => form?.querySelector('[name="' + name + '"]:not([data-retorno-listado])')?.value ?? '';
         const payload = {
             descripcion: val('descripcion'),
             empresa: val('empresa'),

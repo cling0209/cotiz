@@ -133,9 +133,8 @@ class NotaService
                 'sistema' => $origen->sistema ?? config('app.name'),
                 'enviadoapi' => 0,
                 'diashabiles' => $origen->diashabiles ?? (int) config('cotiz.diashabiles_rm', 5),
-                'ocompra' => $origen->ocompra,
-                'ocompra_usuario' => $origen->ocompra_usuario,
-                'ocompra_registrada_en' => $origen->ocompra_registrada_en,
+                // La OC pertenece a la venta de la nota origen; la copia nace sin OC.
+                'ocompra' => '',
                 'fechaentrega' => $origen->fechaentrega,
                 'factor_precio_venta' => $origen->factor_precio_venta,
                 'direccion_entrega' => $origen->direccion_entrega,

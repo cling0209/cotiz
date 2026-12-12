@@ -111,6 +111,24 @@ class CotizacionDuplicarTest extends TestCase
         $this->assertSame(0, (int) $copia->notaorigen);
     }
 
+    public function test_la_copia_no_hereda_orden_de_compra(): void
+    {
+        $nota = $this->crearNota([
+            'ocompra' => '2273-933-AG26',
+            'ocompra_usuario' => 'admin',
+            'ocompra_registrada_en' => now(),
+        ]);
+
+        $this->actingAs($this->admin)->post(route('admin.cotizaciones.duplicar', $nota->nronota));
+
+        $copia = $this->copiaDe($nota);
+
+        $this->assertSame('', trim((string) $copia->ocompra));
+        $this->assertNull($copia->ocompra_usuario);
+        $this->assertNull($copia->ocompra_registrada_en);
+        $this->assertSame('2273-933-AG26', trim((string) $nota->fresh()->ocompra));
+    }
+
     public function test_superadmin_duplica_dejando_la_copia_al_dueño(): void
     {
         $ejecutivo = User::factory()->create([
