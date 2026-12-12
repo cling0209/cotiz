@@ -480,6 +480,9 @@ return [
         'compra_agil_user_key' => env('MP_COMPRA_AGIL_USER_KEY', ''),
         // Respaldo de detalle (vinculación / oportunidades) cuando api2 da 502/503/504, timeout o cuota.
         'detalle_respaldo_buscador' => filter_var(env('MP_DETALLE_RESPALDO_BUSCADOR', true), FILTER_VALIDATE_BOOL),
+        // Vinculación interna: un solo intento a api2. Si se demora, queda tiempo para la ficha pública
+        // antes del corte de 3 minutos del worker.
+        'vinculo_api2_presupuesto_segundos' => max(12, min(40, (int) env('MP_VINCULO_API2_PRESUPUESTO_SEG', 20))),
         'buscador_api_base' => env('MP_BUSCADOR_API_BASE', 'https://api.buscador.mercadopublico.cl'),
         // Clave pública (header x-api-key) del JS de buscador.mercadopublico.cl; si MP la rota, actualizar aquí.
         'buscador_api_key' => env('MP_BUSCADOR_API_KEY', 'e93089e4-437c-4723-b343-4fa20045e3bc'),

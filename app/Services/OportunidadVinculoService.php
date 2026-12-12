@@ -526,7 +526,7 @@ class OportunidadVinculoService
         }
 
         try {
-            $parseado = $this->mapper->fromDetalle($this->api->detalle($codigo));
+            $parseado = $this->mapper->fromDetalle($this->api->detalleParaVinculo($codigo));
         } catch (RuntimeException $e) {
             $parseado = $rescatarDesdeAdjunto ? $this->parseadoDesdeAdjuntoTrasFalloMp($codigo, $e) : null;
             if ($parseado === null) {
@@ -1313,7 +1313,7 @@ class OportunidadVinculoService
         }
 
         try {
-            $payload = $this->api->detalle($codigo);
+            $payload = $this->api->detalleParaVinculo($codigo);
             $parseado = $this->mapper->fromDetalle($payload);
             $preview = $this->importService->previewDesdeDatos($parseado);
         } catch (Throwable $e) {

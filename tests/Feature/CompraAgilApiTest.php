@@ -6,9 +6,12 @@ use App\Models\Maeprod;
 use App\Models\Nota;
 use App\Models\OportunidadEncontrada;
 use App\Models\User;
+use App\Services\CompraAgilApiService;
 use App\Services\CompraAgilPayloadMapper;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use RuntimeException;
 use Tests\TestCase;
 
 class CompraAgilApiTest extends TestCase
@@ -698,6 +701,64 @@ class CompraAgilApiTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.compra-agil.analisis.index'))
             ->assertOk();
+    }
+
+    public function test_vinculo_si_api2_falla_consulta_la_ficha_publica(): void
+    {
+        Cache::flush();
+        config([
+            'cotiz.mercadopublico.base_url' => 'https://api2.mercadopublico.cl',
+            'cotiz.mercadopublico.buscador_api_base' => 'https://api.buscador.mercadopublico.cl',
+            'cotiz.mercadopublico.detalle_respaldo_buscador' => true,
+            'cotiz.mercadopublico.vinculo_api2_presupuesto_segundos' => 20,
+        ]);
+
+        Http::fake([
+            'api2.mercadopublico.cl/*' => Http::response(['message' => 'timed out'], 504),
+            'api.buscador.mercadopublico.cl/*' => Http::response([
+                'success' => 'OK',
+                'payload' => [
+                    'codigo' => '2909-580-COT26',
+                    'nombre' => 'Resmas de papel',
+                    'productos_solicitados' => [
+                        ['nombre' => 'Resma', 'descripcion' => 'Resma papel carta', 'cantidad' => 40],
+                    ],
+                ],
+            ]),
+        ]);
+
+        $payload = app(CompraAgilApiService::class)->detalleParaVinculo('2909-580-COT26');
+
+        $this->assertSame('2909-580-COT26', $payload['codigo']);
+        $this->assertCount(1, $payload['productos_solicitados']);
+        Http::assertSent(fn ($request) => str_contains($request->url(), 'api.buscador.mercadopublico.cl'));
+    }
+
+    public function test_vinculo_si_la_cotizacion_no_existe_no_consulta_la_ficha_publica(): void
+    {
+        Cache::flush();
+        config([
+            'cotiz.mercadopublico.base_url' => 'https://api2.mercadopublico.cl',
+            'cotiz.mercadopublico.buscador_api_base' => 'https://api.buscador.mercadopublico.cl',
+            'cotiz.mercadopublico.detalle_respaldo_buscador' => true,
+        ]);
+
+        Http::fake([
+            'api2.mercadopublico.cl/*' => Http::response([], 404),
+            'api.buscador.mercadopublico.cl/*' => Http::response([
+                'success' => 'OK',
+                'payload' => ['codigo' => '2909-580-COT26'],
+            ]),
+        ]);
+
+        try {
+            app(CompraAgilApiService::class)->detalleParaVinculo('2909-580-COT26');
+            $this->fail('Debió rechazar la cotización que no existe en api2.');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('no existe', mb_strtolower($e->getMessage()));
+        }
+
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'api.buscador.mercadopublico.cl'));
     }
 
     private function crearNota(array $attrs = []): Nota

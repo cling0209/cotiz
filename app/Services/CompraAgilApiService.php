@@ -6,6 +6,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use GuzzleHttp\Promise\EachPromise;
 use GuzzleHttp\Promise\PromiseInterface;
 use RuntimeException;
@@ -105,6 +106,58 @@ class CompraAgilApiService
             $this->detalleCacheTtl(),
             fn () => $this->requestDetalleConRespaldoBuscador($codigo),
         );
+    }
+
+    /**
+     * Detalle para la vinculación interna. api2 tiene un tope corto (un intento);
+     * si no responde, la ficha pública alcanza a correr antes del corte del worker.
+     *
+     * @return array<string, mixed>
+     */
+    public function detalleParaVinculo(string $codigo): array
+    {
+        $codigo = strtoupper(trim($codigo));
+        if ($codigo === '') {
+            throw new RuntimeException('Debe indicar el código de Compra Ágil.');
+        }
+
+        $cacheKey = $this->detalleCacheKey($codigo);
+        $cached = Cache::get($cacheKey);
+        if (is_array($cached) && $cached !== []) {
+            return $cached;
+        }
+
+        $presupuesto = max(12, min(40, (int) config('cotiz.mercadopublico.vinculo_api2_presupuesto_segundos', 20)));
+        try {
+            $payload = $this->requestDetalle($codigo, microtime(true) + $presupuesto);
+        } catch (RuntimeException $e) {
+            if (self::esErrorDefinitivoMp($e->getMessage())
+                || str_contains($e->getMessage(), 'Ticket de Mercado Público inválido')) {
+                throw $e;
+            }
+            if (! (bool) config('cotiz.mercadopublico.detalle_respaldo_buscador', true)) {
+                throw $e;
+            }
+
+            Log::info('Vinculación: api2 no respondió, se consulta la ficha pública', [
+                'codigo' => $codigo,
+                'message' => $e->getMessage(),
+            ]);
+
+            try {
+                $payload = $this->detalleDesdeBuscadorPublico($codigo);
+            } catch (RuntimeException $respaldo) {
+                throw new RuntimeException(
+                    $e->getMessage().' Ficha pública del buscador: '.$respaldo->getMessage(),
+                    $e->getCode(),
+                    $e,
+                );
+            }
+        }
+
+        Cache::put($cacheKey, $payload, $this->detalleCacheTtl());
+
+        return $payload;
     }
 
     /**
