@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\ProcessOportunidadPipelineTrasVinculoJob;
 use App\Jobs\ProcessOportunidadVinculoJob;
 use App\Models\Maeprod;
 use App\Models\MaeprodFrase;
 use App\Models\OportunidadEncontrada;
 use App\Models\OportunidadVinculoCorrida;
 use App\Models\User;
+use App\Services\OportunidadEncontradaRelayService;
 use App\Services\OportunidadVinculoService;
 use Database\Seeders\FamprodSeeder;
 use Database\Seeders\GramajeSeeder;
@@ -184,6 +186,45 @@ class OportunidadVinculoTest extends TestCase
         $this->assertSame('CHAIN-NEW-001', $encadenada->plan_json[0]['codigo'] ?? null);
         $this->assertTrue((bool) ($encadenada->errores_json[0]['encadenada'] ?? false));
         Queue::assertPushed(ProcessOportunidadVinculoJob::class, fn ($job) => $job->corridaId === $encadenada->id);
+    }
+
+    public function test_finalizar_con_cola_diferida_no_sincroniza_en_el_mismo_proceso(): void
+    {
+        config(['queue.default' => 'redis']);
+        Queue::fake();
+
+        $this->mock(OportunidadEncontradaRelayService::class, function ($mock) {
+            $mock->shouldNotReceive('sincronizarPipelineTrasVinculacion');
+        });
+
+        $corrida = OportunidadVinculoCorrida::query()->create([
+            'usuario' => 'admin',
+            'fecha_busqueda' => '2026-07-16',
+            'inicio' => now()->subMinutes(5),
+            'estado' => OportunidadVinculoService::ESTADO_RUNNING,
+            'total_pasos' => 1,
+            'pasos_procesados' => 1,
+            'pasos_fallidos' => 0,
+            'plan_json' => [
+                [
+                    'codigo' => 'YA-OK',
+                    'region' => 3,
+                    'region_nombre' => 'Atacama',
+                    'estado' => 'ok',
+                ],
+            ],
+            'errores_json' => [],
+            'mensaje' => 'Vinculadas 1/1…',
+        ]);
+
+        $this->app->make(OportunidadVinculoService::class)->procesarPaso($corrida);
+
+        $corrida->refresh();
+        $this->assertSame(OportunidadVinculoService::ESTADO_COMPLETED, $corrida->estado);
+        Queue::assertPushed(
+            ProcessOportunidadPipelineTrasVinculoJob::class,
+            fn ($job) => $job->corridaId === $corrida->id,
+        );
     }
 
     public function test_finalizar_vinculo_encadenado_no_abre_tercera_corrida(): void

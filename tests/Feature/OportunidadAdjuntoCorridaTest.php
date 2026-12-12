@@ -130,7 +130,7 @@ class OportunidadAdjuntoCorridaTest extends TestCase
         Queue::assertPushed(ProcessOportunidadAdjuntoJob::class);
     }
 
-    public function test_finalizar_vinculo_encadenando_no_inicia_adjuntos(): void
+    public function test_finalizar_vinculo_encadenando_igual_inicia_adjuntos(): void
     {
         Queue::fake();
 
@@ -178,8 +178,10 @@ class OportunidadAdjuntoCorridaTest extends TestCase
 
         $this->app->make(OportunidadVinculoService::class)->procesarPaso($corrida);
 
-        $this->assertSame(0, OportunidadAdjuntoCorrida::query()->count());
-        Queue::assertNotPushed(ProcessOportunidadAdjuntoJob::class);
+        $adjCorrida = OportunidadAdjuntoCorrida::query()->latest('id')->first();
+        $this->assertNotNull($adjCorrida);
+        $this->assertSame('ALREADY-OK', $adjCorrida->plan_json[0]['codigo'] ?? null);
+        Queue::assertPushed(ProcessOportunidadAdjuntoJob::class);
         Queue::assertPushed(ProcessOportunidadVinculoJob::class);
     }
 

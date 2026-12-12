@@ -325,6 +325,10 @@ class OportunidadEncontradaRelayService
             'incluir_vinculaciones' => $incluirVinculaciones,
         ]);
 
+        // Inicio de cotizaciones antes de despertar al par. Vinculaciones se marca
+        // recién cuando esa cola termina, para que las tarjetas corran en orden.
+        $this->iniciarProcesoAcumulado(self::ACCION_GRABA);
+
         $this->despertarSitioPar();
 
         $espera = max(0, (int) config('cotiz.api_oportunidad_encontrada.sync_wake_espera_seg', 25));
@@ -355,6 +359,7 @@ class OportunidadEncontradaRelayService
             ];
         }
 
+        $this->iniciarProcesoAcumulado(self::ACCION_VINCULO);
         $vinculaciones = $this->sincronizarPendientesPorTipo('vinculaciones', despertar: false);
         Log::info('Pipeline sync al par: vinculaciones', [
             'ok' => $vinculaciones['ok'],

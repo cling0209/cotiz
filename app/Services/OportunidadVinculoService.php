@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Jobs\ProcessOportunidadPipelineTrasVinculoJob;
 use App\Jobs\ProcessOportunidadVinculoJob;
 use App\Support\CorridaEstado;
 use App\Support\OportunidadPipelineEtapa;
@@ -1394,40 +1395,80 @@ class OportunidadVinculoService
                 : 'Vinculación terminada correctamente. Tiempo: '.$tiempo,
         ])->save();
 
-        // Pipeline: sync cotizaciones al par, luego sync vinculaciones (+ reenvío).
-        $syncOk = true;
+        $this->encolarContinuacionTrasVinculo($corrida);
+    }
+
+    /**
+     * Al cerrar vinculaciones: sync cotizaciones al par, después sync vinculaciones
+     * al par y después la corrida de adjuntos. No depende de que no queden pendientes.
+     */
+    public function encolarContinuacionTrasVinculo(OportunidadVinculoCorrida $corrida): void
+    {
+        if ($this->continuacionYaEncolada($corrida)) {
+            return;
+        }
+
+        $this->marcarContinuacionEncolada($corrida);
+
+        if (config('queue.default') !== 'sync') {
+            ProcessOportunidadPipelineTrasVinculoJob::dispatch($corrida->id);
+
+            return;
+        }
+
+        $this->continuarTrasCierreVinculo($corrida);
+    }
+
+    /**
+     * Sync cotizaciones, luego sync vinculaciones, luego adjuntos.
+     */
+    public function continuarTrasCierreVinculo(OportunidadVinculoCorrida $corrida): void
+    {
         try {
-            $sync = $this->encontradaRelay->sincronizarPipelineTrasVinculacion('vinculación');
-            $syncOk = (bool) ($sync['ok'] ?? false);
+            $this->encontradaRelay->sincronizarPipelineTrasVinculacion('vinculación');
         } catch (Throwable $e) {
-            $syncOk = false;
             Log::warning('Pipeline sync al par tras vinculación falló', [
                 'corrida_id' => $corrida->id,
                 'message' => $e->getMessage(),
             ]);
         }
 
-        $encadenaraVinculo = ! $this->corridaEsEncadenada($corrida)
-            && (
-                $this->contarPendientesSafe($corrida->fecha_busqueda) > 0
-                || $this->contarFallidasMpReintentoSafe($corrida->fecha_busqueda) > 0
+        try {
+            app(OportunidadAdjuntoCorridaService::class)->iniciarTrasSyncVinculacion(
+                $corrida->fecha_busqueda,
+                trim((string) ($corrida->usuario ?? 'sistema')) ?: 'sistema',
             );
-
-        if ($syncOk && ! $encadenaraVinculo) {
-            try {
-                app(OportunidadAdjuntoCorridaService::class)->iniciarTrasSyncVinculacion(
-                    $corrida->fecha_busqueda,
-                    trim((string) ($corrida->usuario ?? 'sistema')) ?: 'sistema',
-                );
-            } catch (Throwable $e) {
-                Log::warning('No se pudo encolar corrida de adjuntos tras sync al par', [
-                    'corrida_id' => $corrida->id,
-                    'message' => $e->getMessage(),
-                ]);
-            }
+        } catch (Throwable $e) {
+            Log::warning('No se pudo encolar corrida de adjuntos tras sync al par', [
+                'corrida_id' => $corrida->id,
+                'message' => $e->getMessage(),
+            ]);
         }
 
         $this->continuarPipelineTrasVinculo($corrida);
+    }
+
+    private function continuacionYaEncolada(OportunidadVinculoCorrida $corrida): bool
+    {
+        $errores = is_array($corrida->errores_json) ? $corrida->errores_json : [];
+        foreach ($errores as $item) {
+            if (is_array($item) && ! empty($item['pipeline_continuado'])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function marcarContinuacionEncolada(OportunidadVinculoCorrida $corrida): void
+    {
+        $errores = is_array($corrida->errores_json) ? $corrida->errores_json : [];
+        $errores[] = [
+            'pipeline_continuado' => true,
+            'at' => now()->toIso8601String(),
+        ];
+        $corrida->errores_json = $errores;
+        $corrida->save();
     }
 
     /**
@@ -1859,6 +1900,21 @@ class OportunidadVinculoService
                 $corrida = $corrida->fresh() ?? $corrida;
             } catch (Throwable $e) {
                 Log::warning('OportunidadVinculo: no se pudo liberar corrida colgada', [
+                    'corrida_id' => $corrida->id,
+                    'message' => $e->getMessage(),
+                ]);
+            }
+        } elseif (
+            $corrida->estado === self::ESTADO_COMPLETED
+            && $this->corridaEnCurso() === null
+            && config('queue.default') !== 'sync'
+        ) {
+            // Corrida ya cerrada (p. ej. el worker murió antes del sync): al consultar
+            // el estado se encola sync cotizaciones → sync vinculaciones → adjuntos.
+            try {
+                $this->encolarContinuacionTrasVinculo($corrida->fresh() ?? $corrida);
+            } catch (Throwable $e) {
+                Log::warning('OportunidadVinculo: no se pudo encolar la continuación tras el cierre', [
                     'corrida_id' => $corrida->id,
                     'message' => $e->getMessage(),
                 ]);

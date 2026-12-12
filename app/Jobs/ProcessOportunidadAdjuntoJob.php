@@ -3,11 +3,9 @@
 namespace App\Jobs;
 
 use App\Models\OportunidadBusquedaCorrida;
-use App\Models\OportunidadVinculoCorrida;
 use App\Services\NotaMpResultadosService;
 use App\Services\OportunidadAdjuntoCorridaService;
 use App\Services\OportunidadBusquedaService;
-use App\Services\OportunidadVinculoService;
 use App\Support\RenderKeepAlive;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -63,14 +61,6 @@ class ProcessOportunidadAdjuntoJob implements ShouldQueue
 
         if (OportunidadBusquedaCorrida::query()
             ->where('estado', OportunidadBusquedaService::ESTADO_RUNNING)
-            ->exists()) {
-            self::dispatch($this->corridaId)->delay(now()->addSeconds(45));
-
-            return;
-        }
-
-        if (OportunidadVinculoCorrida::query()
-            ->where('estado', OportunidadVinculoService::ESTADO_RUNNING)
             ->exists()) {
             self::dispatch($this->corridaId)->delay(now()->addSeconds(45));
 

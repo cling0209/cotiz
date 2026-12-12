@@ -29,7 +29,7 @@ class CorridaEstado
             }
 
             $mensaje = trim((string) ($item['mensaje'] ?? $item['error'] ?? $item['message'] ?? ''));
-            if ($mensaje === '' && ! empty($item['encadenada'])) {
+            if ($mensaje === '' && (! empty($item['encadenada']) || ! empty($item['pipeline_continuado']))) {
                 continue;
             }
             if ($mensaje === '') {
