@@ -573,6 +573,11 @@
                 </div>
             </div>
             <div class="row g-2 align-items-end mt-1">
+                <div class="col-12 col-md-4 col-xl-3">
+                    <label for="filtro-encontrada-con" class="form-label small mb-1">Encontrada con</label>
+                    <input type="search" id="filtro-encontrada-con" class="form-control form-control-sm"
+                        maxlength="50" placeholder="Ej. resma, papel&hellip;" autocomplete="off">
+                </div>
                 <div class="col-6 col-md-3 col-xl-2">
                     <label class="form-label small mb-1">% v&iacute;nculo</label>
                     <div class="d-flex gap-1 align-items-center" title="Rango de vinculaci&oacute;n al maestro. Vac&iacute;o = todas.">
@@ -934,6 +939,7 @@
         const filtroRegion = document.getElementById('filtro-region');
         const filtroOrganismo = document.getElementById('filtro-organismo');
         const filtroPalabraClave = document.getElementById('filtro-palabra-clave');
+        const filtroEncontradaCon = document.getElementById('filtro-encontrada-con');
         const filtroVinculoDesde = document.getElementById('filtro-vinculo-desde');
         const filtroVinculoHasta = document.getElementById('filtro-vinculo-hasta');
         const filtroCodigo = document.getElementById('filtro-codigo');
@@ -1009,6 +1015,7 @@
         let filtroOrganismoTimer = null;
         /** Criterio de palabra clave aplicado al pulsar Filtrar (no al tipear). */
         let filtroPalabraClaveAplicado = '';
+        let filtroEncontradaConAplicado = '';
 
         const guardadasIniciales = @json($guardadas ?? []);
         const fechaBusquedaInicial = @json($fechaBusqueda ?? null);
@@ -1168,6 +1175,19 @@
                 return true;
             }
             return normalizarTexto(item.coincidencia_detalle).includes(criterio);
+        }
+
+        function textoEncontradaCon(valor) {
+            return normalizarTexto(String(valor || '').slice(0, 50));
+        }
+
+        function itemCoincideEncontradaCon(item, criterio) {
+            if (criterio === '') {
+                return true;
+            }
+            const frases = frasesOrdenadas(item.palabras_coinciden).join(' ');
+            const detalle = String(item.coincidencia_detalle || '');
+            return normalizarTexto(frases + ' ' + detalle).includes(criterio);
         }
 
         function itemVinculoProcesado(item) {
@@ -1411,6 +1431,7 @@
             const regionSel = filtroRegion ? String(filtroRegion.value || '').trim() : '';
             const organismoSel = filtroOrganismo ? normalizarTexto(filtroOrganismo.value) : '';
             const palabraSel = filtroPalabraClaveAplicado;
+            const encontradaSel = filtroEncontradaConAplicado;
             const codigoSel = filtroCodigo ? normalizarTexto(filtroCodigo.value) : '';
             const vinculoRango = rangoVinculoFiltro();
             const pubRango = rangoFechaFiltro(filtroPubDesde, filtroPubHasta);
@@ -1425,6 +1446,9 @@
             }
             if (palabraSel !== '') {
                 items = items.filter((item) => itemCoincidePalabraClave(item, palabraSel));
+            }
+            if (encontradaSel !== '') {
+                items = items.filter((item) => itemCoincideEncontradaCon(item, encontradaSel));
             }
             if (codigoSel !== '') {
                 items = items.filter((item) => itemCoincideCodigo(item, codigoSel));
@@ -1450,6 +1474,9 @@
             filtroPalabraClaveAplicado = filtroPalabraClave ?
                 normalizarTexto(filtroPalabraClave.value) :
                 '';
+            filtroEncontradaConAplicado = filtroEncontradaCon ?
+                textoEncontradaCon(filtroEncontradaCon.value) :
+                '';
             guardarFiltros();
             renderTabla(true);
         }
@@ -1458,6 +1485,7 @@
             if (filtroRegion) filtroRegion.value = '';
             if (filtroOrganismo) filtroOrganismo.value = '';
             if (filtroPalabraClave) filtroPalabraClave.value = '';
+            if (filtroEncontradaCon) filtroEncontradaCon.value = '';
             if (filtroVinculoDesde) filtroVinculoDesde.value = '';
             if (filtroVinculoHasta) filtroVinculoHasta.value = '';
             if (filtroCodigo) filtroCodigo.value = '';
@@ -1467,6 +1495,7 @@
             if (filtroCierreHasta) filtroCierreHasta.value = '';
             filtroCierre24hActivo = false;
             filtroPalabraClaveAplicado = '';
+            filtroEncontradaConAplicado = '';
             guardarFiltros();
             renderTabla(true);
         }
@@ -1497,6 +1526,8 @@
                     organismo: filtroOrganismo ? String(filtroOrganismo.value || '') : '',
                     palabra_clave: filtroPalabraClave ? String(filtroPalabraClave.value || '') : '',
                     palabra_clave_aplicada: filtroPalabraClaveAplicado,
+                    encontrada_con: filtroEncontradaCon ? String(filtroEncontradaCon.value || '').slice(0, 50) : '',
+                    encontrada_con_aplicada: filtroEncontradaConAplicado,
                     vinculo_desde: filtroVinculoDesde ? String(filtroVinculoDesde.value || '') : '',
                     vinculo_hasta: filtroVinculoHasta ? String(filtroVinculoHasta.value || '') : '',
                     codigo: filtroCodigo ? String(filtroCodigo.value || '') : '',
@@ -1527,6 +1558,8 @@
             setIf('op_organismo', filtroOrganismo?.value);
             setIf('op_palabra_clave', filtroPalabraClave?.value);
             setIf('op_palabra_clave_aplicada', filtroPalabraClaveAplicado);
+            setIf('op_encontrada_con', filtroEncontradaCon ? String(filtroEncontradaCon.value || '').slice(0, 50) : '');
+            setIf('op_encontrada_con_aplicada', filtroEncontradaConAplicado);
             setIf('op_vinculo_desde', filtroVinculoDesde?.value);
             setIf('op_vinculo_hasta', filtroVinculoHasta?.value);
             setIf('op_codigo', filtroCodigo?.value);
@@ -1574,6 +1607,8 @@
                 organismo: params.get('op_organismo') || '',
                 palabra_clave: params.get('op_palabra_clave') || '',
                 palabra_clave_aplicada: params.get('op_palabra_clave_aplicada') || '',
+                encontrada_con: params.get('op_encontrada_con') || '',
+                encontrada_con_aplicada: params.get('op_encontrada_con_aplicada') || '',
                 vinculo_desde: params.get('op_vinculo_desde') || '',
                 vinculo_hasta: params.get('op_vinculo_hasta') || '',
                 codigo: params.get('op_codigo') || '',
@@ -1619,6 +1654,9 @@
             if (filtroPalabraClave && data.palabra_clave != null) {
                 filtroPalabraClave.value = String(data.palabra_clave || '');
             }
+            if (filtroEncontradaCon && data.encontrada_con != null) {
+                filtroEncontradaCon.value = String(data.encontrada_con || '').slice(0, 50);
+            }
             if (filtroVinculoDesde && data.vinculo_desde != null) {
                 filtroVinculoDesde.value = String(data.vinculo_desde || '');
             }
@@ -1644,6 +1682,9 @@
             filtroPalabraClaveAplicado = data.palabra_clave_aplicada != null ?
                 String(data.palabra_clave_aplicada || '') :
                 (filtroPalabraClave ? normalizarTexto(filtroPalabraClave.value) : '');
+            filtroEncontradaConAplicado = data.encontrada_con_aplicada != null ?
+                textoEncontradaCon(data.encontrada_con_aplicada) :
+                (filtroEncontradaCon ? textoEncontradaCon(filtroEncontradaCon.value) : '');
             const paginaGuardada = Number.parseInt(String(data.pagina || ''), 10);
             if (Number.isFinite(paginaGuardada) && paginaGuardada > 0) {
                 paginaActual = paginaGuardada;
@@ -3055,6 +3096,7 @@
             const filtroActivo = (filtroRegion && String(filtroRegion.value || '').trim() !== '') ||
                 (filtroOrganismo && String(filtroOrganismo.value || '').trim() !== '') ||
                 filtroPalabraClaveAplicado !== '' ||
+                filtroEncontradaConAplicado !== '' ||
                 (filtroCodigo && String(filtroCodigo.value || '').trim() !== '') ||
                 rangoVinculoFiltro() != null ||
                 rangoFechaFiltro(filtroPubDesde, filtroPubHasta) != null ||
@@ -3203,6 +3245,15 @@
 
         if (filtroPalabraClave) {
             filtroPalabraClave.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    aplicarFiltros();
+                }
+            });
+        }
+
+        if (filtroEncontradaCon) {
+            filtroEncontradaCon.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter') {
                     e.preventDefault();
                     aplicarFiltros();
