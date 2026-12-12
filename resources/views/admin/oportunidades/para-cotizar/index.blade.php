@@ -573,7 +573,7 @@
                 </div>
             </div>
             <div class="row g-2 align-items-end mt-1">
-                <div class="col-12 col-md-4 col-xl-3">
+                <div class="col-6 col-md-3 col-xl-2">
                     <label for="filtro-encontrada-con" class="form-label small mb-1">Encontrada con</label>
                     <input type="search" id="filtro-encontrada-con" class="form-control form-control-sm"
                         maxlength="50" placeholder="Ej. resma, papel&hellip;" autocomplete="off">
