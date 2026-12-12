@@ -8,9 +8,12 @@ use App\Models\User;
 use App\Services\NotaService;
 use App\Services\OportunidadEncontradaRelayService;
 use App\Services\OportunidadParaCotizarService;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -62,6 +65,53 @@ class OportunidadEncontradaRelayTest extends TestCase
                 && is_array($request['items'] ?? null)
                 && ($request['items'][0]['codigo'] ?? null) === '2403-1-COT26';
         });
+    }
+
+    public function test_recibir_no_vincula_si_codigo_y_fecha_ya_existen(): void
+    {
+        $ahora = now();
+        DB::table('oportunidad_encontradas')->insert([
+            'codigo' => '3181-501-COT26',
+            'nombre' => 'Ya existe',
+            'region' => 13,
+            'nombre_region' => 'Metropolitana',
+            'fecha_busqueda' => '2026-11-26',
+            'indice_region_config' => 0,
+            'vinculo_completo' => 0,
+            'created_at' => $ahora,
+            'updated_at' => $ahora,
+        ]);
+
+        Schema::table('oportunidad_encontradas', function (Blueprint $table) {
+            $table->dropUnique(['codigo', 'fecha_busqueda']);
+        });
+        DB::table('oportunidad_encontradas')->insert([
+            'codigo' => '3181-501-COT26',
+            'nombre' => 'Duplicada',
+            'region' => 13,
+            'nombre_region' => 'Metropolitana',
+            'fecha_busqueda' => '2026-11-26',
+            'indice_region_config' => 0,
+            'vinculo_completo' => 0,
+            'created_at' => $ahora,
+            'updated_at' => $ahora,
+        ]);
+
+        $resultado = $this->app->make(OportunidadEncontradaRelayService::class)->recibir([[
+            'codigo' => '3181-501-COT26',
+            'fecha_busqueda' => '2026-11-26',
+            'nombre' => 'No debe pisar',
+            'region' => 13,
+            'nombre_region' => 'Metropolitana',
+            'vinculo_completo' => true,
+            'indice_region_config' => 0,
+        ]]);
+
+        $this->assertTrue($resultado['ok']);
+        $this->assertSame(1, $resultado['recibidos']);
+        $filas = OportunidadEncontrada::query()->where('codigo', '3181-501-COT26')->get();
+        $this->assertCount(2, $filas);
+        $this->assertTrue($filas->every(fn (OportunidadEncontrada $fila) => ! (bool) $fila->vinculo_completo));
     }
 
     public function test_api_recibe_y_graba_sin_reenviar(): void

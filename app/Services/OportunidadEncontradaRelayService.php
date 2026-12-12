@@ -418,7 +418,14 @@ class OportunidadEncontradaRelayService
             $existente = OportunidadEncontrada::query()
                 ->where('codigo', $codigo)
                 ->whereDate('fecha_busqueda', $dia)
+                ->orderBy('id')
                 ->first();
+
+            // Ya hay fila para este código y fecha: no marcar vínculo (evita el unique).
+            if ($existente !== null && (bool) ($item['vinculo_completo'] ?? false)) {
+                $recibidos++;
+                continue;
+            }
 
             $attrs = $this->atributosDesdeItem($item, $dia, $palabras);
 
@@ -454,13 +461,43 @@ class OportunidadEncontradaRelayService
                 $existente->fill($attrs);
                 $existente->save();
             } else {
-                OportunidadEncontrada::query()->create($attrs);
+                try {
+                    OportunidadEncontrada::query()->create($attrs);
+                } catch (QueryException $e) {
+                    if (! $this->esViolacionUnicaCodigoFecha($e)) {
+                        throw $e;
+                    }
+                    if ((bool) ($attrs['vinculo_completo'] ?? false)) {
+                        $recibidos++;
+                        continue;
+                    }
+                    $existente = OportunidadEncontrada::query()
+                        ->where('codigo', $codigo)
+                        ->whereDate('fecha_busqueda', $dia)
+                        ->orderBy('id')
+                        ->first();
+                    if ($existente === null) {
+                        throw $e;
+                    }
+                    $existente->fill($attrs);
+                    $existente->save();
+                }
             }
 
             $recibidos++;
         }
 
         return ['ok' => true, 'recibidos' => $recibidos];
+    }
+
+    private function esViolacionUnicaCodigoFecha(QueryException $e): bool
+    {
+        $sqlState = (string) ($e->errorInfo[0] ?? '');
+        $msg = $e->getMessage();
+
+        return $sqlState === '23505'
+            || str_contains($msg, 'oportunidad_encontradas_codigo_fecha_busqueda_unique')
+            || str_contains($msg, 'UNIQUE constraint failed');
     }
 
     /**
