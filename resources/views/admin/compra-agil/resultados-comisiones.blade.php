@@ -11,7 +11,6 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
 @endphp
 <style>
     .table-comisiones .col-venta { background-color: #fff3bf !important; color: #212529; }
-    .table-comisiones .col-real { background-color: #d1e7dd !important; color: #212529; }
     .table-comisiones .col-comision { background-color: #fff3bf !important; color: #212529; }
     .table-comisiones .col-total { background-color: #d1e7dd !important; color: #212529; font-weight: 600; }
 </style>
@@ -36,25 +35,21 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
         (aunque MP indique otro ganador o esté cancelada). <strong>No exige</strong> código de orden de compra.
         <strong>Costo</strong> = (venta − DEX) ÷ factor; <strong>Venta {{ number_format($factorBase, 1, ',', '.') }}</strong> = costo × {{ number_format($factorBase, 1, ',', '.') }}
         (saca el flete del 1,22 / 1,30). <strong>Utilidad</strong> = venta {{ number_format($factorBase, 1, ',', '.') }} − costo − flete maestro.
-        El <strong>% comisión</strong> es 20%, o el porcentaje propio del ejecutivo cuando está definido.
-        La primera <strong>Comisión</strong> usa ese criterio: <strong>20% sobre utilidad</strong>, o el % del usuario sobre venta {{ number_format($factorBase, 1, ',', '.') }}.
-        <strong>Costo real</strong> = precio costo × cantidad.
-        <strong>Venta sin flete</strong> = redondeo(costo real × {{ number_format($factorBase, 1, ',', '.') }}).
-        <strong>Flete</strong> = venta − venta sin flete (para cuadrar: venta sin flete + flete = venta).
-        <strong>Utilidad real</strong> = venta sin flete − costo real.
-        <strong>Comisión (utilidad)</strong> = ese % (20% o el del usuario) sobre la utilidad de la nota.
+        El <strong>% comisión</strong> es el porcentaje propio del ejecutivo cuando está definido; si no, 20%.
+        <strong>Comisión</strong> = ese % sobre la utilidad, en pesos enteros.
+        <strong>Flete</strong> = venta − venta {{ number_format($factorBase, 1, ',', '.') }}.
         El resumen suma esas columnas de las filas <strong>ganadas</strong>, agrupadas por <strong>ejecutivo</strong> y <strong>zona</strong>
         (Metropolitana o Región, la misma columna del detalle).
         Líneas marcadas <em>sin comisión</em> no suman. El <strong>pago</strong> (${{ number_format($pagoFijo, 0, ',', '.') }}) es el parámetro por cotización realizada
         e incluye también las no ganadas del mismo ejecutivo y zona si participaron en MP.
-        Cada <strong>A pagar</strong> = comisión + pago. Hay dos: el de la comisión y el de la comisión sobre utilidad.
+        <strong>A pagar</strong> = comisión + pago por cotización realizada.
         El detalle y el resumen salen en <strong>Excel</strong>, con el mismo orden:
-        Costo, Venta, Venta 1.2, Flete, % comisión, Venta sin flete, Costo Real, Utilidad Real, Comisión, Pago x Cotización Realizada, A pagar, Utilidad, Comisión, Pago x Cotización Realizada, A pagar.
-        El bloque de venta sin flete hasta el primer A pagar va en salmón, y el de utilidad hasta el segundo A pagar va en azul.
+        Costo, Venta, Venta 1.2, Flete, Utilidad, % comisión, Comisión, Pago por cotización realizada, A pagar.
+        Los títulos del Excel usan el color primario configurado en la aplicación.
         Los archivos de detalle usan <strong>solo los mismos montos del resumen</strong>,
-        sin columnas duplicadas (Total costo / Total venta / Costo real línea / Flete DEX / Flete maestro).
+        sin columnas duplicadas (Total costo / Total venta / Flete DEX / Flete maestro).
         En productos, cada línea calcula esos montos; al sumar las que <em>Cuenta en comisión = Sí</em> se obtiene la nota / resumen.
-        El <strong>Pago</strong> va una vez por cotización (primera línea que cuenta), en ambos bloques.
+        El <strong>Pago por cotización realizada</strong> va una vez por cotización (primera línea que cuenta).
     </p>
 
     <form method="GET" action="{{ route('admin.compra-agil.resultados.comisiones') }}" class="card shadow-sm mb-3" data-no-loader>
@@ -154,19 +149,13 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
                         <th class="text-end" title="(Venta − DEX) ÷ factor">Costo</th>
                         <th class="text-end col-venta" title="Suma prod_valor × cantidad">Venta</th>
                         <th class="text-end" title="Costo × {{ number_format($factorBase, 1, ',', '.') }} (sin flete del factor)">Venta {{ number_format($factorBase, 1, ',', '.') }}</th>
-                        <th class="text-end col-venta" title="Venta − venta sin flete">Flete</th>
-                        <th class="text-end col-comision" title="20% o el porcentaje propio del ejecutivo">% comisión</th>
-                        <th class="text-end col-real" title="Redondeo(costo real × {{ number_format($factorBase, 1, ',', '.') }})">Venta sin flete</th>
-                        <th class="text-end col-real" title="Precio costo × cantidad">Costo real</th>
-                        <th class="text-end col-real" title="Venta sin flete − costo real">Utilidad real</th>
+                        <th class="text-end col-venta" title="Venta − venta {{ number_format($factorBase, 1, ',', '.') }}">Flete</th>
                         <th class="text-end" title="DEX Correos Chile embebido en unitario">Flete DEX</th>
                         <th class="text-end" title="Flete adicional del maestro × cantidad">Flete maestro</th>
-                        <th class="text-end col-comision" title="% default sobre utilidad o % usuario sobre venta 1.2">Comisión</th>
-                        <th class="text-end">Pago</th>
-                        <th class="text-end col-total">A pagar</th>
                         <th class="text-end" title="Venta 1.2 − costo − flete maestro">Utilidad</th>
-                        <th class="text-end col-comision" title="% del ejecutivo sobre la utilidad">Comisión (utilidad)</th>
-                        <th class="text-end">Pago</th>
+                        <th class="text-end col-comision" title="Porcentaje propio del ejecutivo, o 20% si no tiene">% comisión</th>
+                        <th class="text-end col-comision" title="% sobre la utilidad">Comisión</th>
+                        <th class="text-end">Pago por cotización realizada</th>
                         <th class="text-end col-total">A pagar</th>
                         <th class="text-end">Acciones</th>
                     </tr>
@@ -225,19 +214,13 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
                         <td class="text-end small tabular-nums col-venta">${{ number_format($fila->venta, 0, ',', '.') }}</td>
                         <td class="text-end small tabular-nums">${{ number_format($fila->venta_12, 0, ',', '.') }}</td>
                         <td class="text-end small tabular-nums col-venta">${{ number_format($fila->flete ?? 0, 0, ',', '.') }}</td>
-                        <td class="text-end small col-comision">{{ $fila->comision_pct_label ?? '—' }}</td>
-                        <td class="text-end small tabular-nums col-real">${{ number_format($fila->venta_sin_flete ?? 0, 0, ',', '.') }}</td>
-                        <td class="text-end small tabular-nums col-real">${{ number_format($fila->costo_real ?? 0, 0, ',', '.') }}</td>
-                        <td class="text-end small tabular-nums col-real">${{ number_format($fila->utilidad_real ?? 0, 0, ',', '.') }}</td>
                         <td class="text-end small tabular-nums">${{ number_format($fila->flete_dex ?? 0, 0, ',', '.') }}</td>
                         <td class="text-end small tabular-nums">${{ number_format($fila->flete_maestro ?? 0, 0, ',', '.') }}</td>
+                        <td class="text-end small tabular-nums">${{ number_format($fila->utilidad, 0, ',', '.') }}</td>
+                        <td class="text-end small col-comision">{{ $fila->comision_pct_label ?? '—' }}</td>
                         <td class="text-end small tabular-nums col-comision">${{ number_format($fila->comision_20, 0, ',', '.') }}</td>
                         <td class="text-end small tabular-nums">${{ number_format($fila->pago, 0, ',', '.') }}</td>
                         <td class="text-end small tabular-nums col-total">${{ number_format($fila->a_pagar, 0, ',', '.') }}</td>
-                        <td class="text-end small tabular-nums">${{ number_format($fila->utilidad, 0, ',', '.') }}</td>
-                        <td class="text-end small tabular-nums col-comision">${{ number_format($fila->comision_a_pagar ?? 0, 0, ',', '.') }}</td>
-                        <td class="text-end small tabular-nums">${{ number_format($fila->pago, 0, ',', '.') }}</td>
-                        <td class="text-end small tabular-nums col-total">${{ number_format($fila->a_pagar_utilidad ?? 0, 0, ',', '.') }}</td>
                         <td class="text-end text-nowrap">
                             <div class="d-inline-flex flex-wrap gap-1 justify-content-end">
                                 <button type="button"
@@ -255,7 +238,7 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="31" class="text-center text-muted py-4">Sin cotizaciones cerradas, desiertas o canceladas para los filtros aplicados.</td>
+                        <td colspan="25" class="text-center text-muted py-4">Sin cotizaciones cerradas, desiertas o canceladas para los filtros aplicados.</td>
                     </tr>
                     @endforelse
                 </tbody>

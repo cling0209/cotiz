@@ -136,9 +136,6 @@ class CompraAgilComisionesServiceTest extends TestCase
             'venta' => $montos['venta'],
             'venta_12' => $montos['venta_12'],
             'flete' => $montos['flete'],
-            'venta_sin_flete' => $montos['venta_sin_flete'],
-            'costo_real' => $montos['costo_real'],
-            'utilidad_real' => $montos['utilidad_real'],
             'utilidad' => $montos['utilidad'],
             'comision_20' => $montos['comision'],
             'pago' => $pagoNota,
@@ -163,9 +160,6 @@ class CompraAgilComisionesServiceTest extends TestCase
             'venta' => 0,
             'venta_12' => 0,
             'flete' => 0,
-            'venta_sin_flete' => 0,
-            'costo_real' => 0,
-            'utilidad_real' => 0,
             'comision' => 0,
             'pago' => 0,
             'a_pagar' => 0,
@@ -175,47 +169,35 @@ class CompraAgilComisionesServiceTest extends TestCase
             'a_pagar_utilidad' => 0,
         ];
         foreach ($columnasPorLinea as $cols) {
-            // 14 = % comisión; montos del resumen: costo=10 … a pagar utilidad=24
-            $this->assertSame('20%', $cols[14]);
-            $sumas['costo'] += (int) $cols[10];
-            $sumas['venta'] += (int) $cols[11];
-            $sumas['venta_12'] += (int) $cols[12];
-            $sumas['flete'] += (int) $cols[13];
-            $sumas['venta_sin_flete'] += (int) $cols[15];
-            $sumas['costo_real'] += (int) $cols[16];
-            $sumas['utilidad_real'] += (int) $cols[17];
+            // 17 = % comisión; montos: costo=12 … a pagar=20
+            $this->assertSame('20%', $cols[17]);
+            $sumas['costo'] += (int) $cols[12];
+            $sumas['venta'] += (int) $cols[13];
+            $sumas['venta_12'] += (int) $cols[14];
+            $sumas['flete'] += (int) $cols[15];
+            $sumas['utilidad'] += (int) $cols[16];
             $sumas['comision'] += (int) $cols[18];
             $sumas['pago'] += (int) $cols[19];
             $sumas['a_pagar'] += (int) $cols[20];
-            $sumas['utilidad'] += (int) $cols[21];
-            $sumas['comision_a_pagar'] += (int) $cols[22];
-            $sumas['pago_utilidad'] += (int) $cols[23];
-            $sumas['a_pagar_utilidad'] += (int) $cols[24];
         }
 
         foreach ($indicesQueCuentan as $i) {
-            $this->assertGreaterThan(0, (int) $columnasPorLinea[$i][11], 'venta por línea');
-            $this->assertGreaterThan(0, (int) $columnasPorLinea[$i][16], 'costo real por línea');
+            $this->assertGreaterThan(0, (int) $columnasPorLinea[$i][13], 'venta por línea');
         }
 
         $this->assertSame($montos['costo'], $sumas['costo']);
         $this->assertSame($montos['venta'], $sumas['venta']);
         $this->assertSame($montos['venta_12'], $sumas['venta_12']);
         $this->assertSame($montos['flete'], $sumas['flete']);
-        $this->assertSame($montos['venta_sin_flete'], $sumas['venta_sin_flete']);
-        $this->assertSame($montos['costo_real'], $sumas['costo_real']);
-        $this->assertSame($montos['utilidad_real'], $sumas['utilidad_real']);
+        $this->assertSame($montos['venta'], $montos['venta_12'] + $montos['flete']);
         $this->assertSame($montos['utilidad'], $sumas['utilidad']);
         $this->assertSame($montos['comision'], $sumas['comision']);
         $this->assertSame($pagoNota, $sumas['pago']);
         $this->assertSame($montos['comision'] + $pagoNota, $sumas['a_pagar']);
-        $this->assertSame($montos['comision_a_pagar'], $sumas['comision_a_pagar']);
-        $this->assertSame($pagoNota, $sumas['pago_utilidad']);
-        $this->assertSame($montos['comision_a_pagar'] + $pagoNota, $sumas['a_pagar_utilidad']);
     }
 
     #[Test]
-    public function porcentaje_custom_usa_venta_12(): void
+    public function porcentaje_custom_usa_utilidad(): void
     {
         $service = app(CompraAgilComisionesService::class);
         $ref = new \ReflectionClass($service);
@@ -234,8 +216,9 @@ class CompraAgilComisionesServiceTest extends TestCase
 
         $montos = $montosNota->invoke($service, $lineas, 1.22, 14.0);
 
-        $this->assertSame(120, $montos['venta_12']);
-        $this->assertSame((int) round(120 * 0.14), $montos['comision']);
+        $this->assertSame(20, $montos['utilidad']);
+        $this->assertSame((int) round(20 * 0.14), $montos['comision']);
+        $this->assertSame($montos['comision'], $montos['comision_a_pagar']);
     }
 
     #[Test]
@@ -250,8 +233,6 @@ class CompraAgilComisionesServiceTest extends TestCase
         $ref = new \ReflectionClass($service);
         $montosNota = $ref->getMethod('montosNotaComision');
         $montosNota->setAccessible(true);
-        $utilidadReal = $ref->getMethod('montosUtilidadReal');
-        $utilidadReal->setAccessible(true);
         $comisionAPagar = $ref->getMethod('comisionAPagar');
         $comisionAPagar->setAccessible(true);
 
@@ -274,23 +255,17 @@ class CompraAgilComisionesServiceTest extends TestCase
         ]);
 
         $con14 = $montosNota->invoke($service, $lineas, 1.22, 14.0);
-        $this->assertSame(1271456, $con14['costo_real']);
-        $this->assertSame(1525747, $con14['venta_sin_flete']);
-        $this->assertSame(254291, $con14['utilidad_real']);
         $this->assertSame(254291, $con14['utilidad']);
         $this->assertSame(35601, $con14['comision_a_pagar']);
-        $this->assertSame(1551176 - 1525747, $con14['flete']);
-        $this->assertSame($con14['venta'], $con14['venta_sin_flete'] + $con14['flete']);
+        $this->assertSame($con14['venta'] - $con14['venta_12'], $con14['flete']);
+        $this->assertArrayNotHasKey('costo_real', $con14);
+        $this->assertArrayNotHasKey('utilidad_real', $con14);
 
         $con20 = $montosNota->invoke($service, $lineas, 1.22, null);
         $this->assertSame(50858, $con20['comision_a_pagar']);
-
-        $adan = $utilidadReal->invoke($service, 13489864);
-        $this->assertSame(16187837, $adan['venta_sin_flete']);
-        $this->assertSame(2697973, $adan['utilidad_real']);
         $this->assertSame(539595, $comisionAPagar->invoke($service, 2697973, null));
 
-        // Nota 17045, opalina: utilidad 12.000 × 14% = 1.680 (no utilidad real 3.899 × 14%).
+        // Nota 17045, opalina: utilidad 12.000 × 14% = 1.680. El precio costo no entra.
         $opalina = collect([
             new \App\Models\NotaDetalle([
                 'prod_item' => 'OST-OL20C',
@@ -303,7 +278,7 @@ class CompraAgilComisionesServiceTest extends TestCase
         ]);
         $linea17045 = $montosNota->invoke($service, $opalina, 1.30, 14.0);
         $this->assertSame(12000, $linea17045['utilidad']);
-        $this->assertSame(3899, $linea17045['utilidad_real']);
+        $this->assertSame(6000, $linea17045['flete']);
         $this->assertSame(1680, $linea17045['comision_a_pagar']);
     }
 
@@ -666,15 +641,12 @@ class CompraAgilComisionesServiceTest extends TestCase
         $this->assertSame(1846, $ganada->venta_12);
         $this->assertSame(308, $ganada->utilidad);
         $this->assertSame(62, $ganada->comision_20);
-        $this->assertSame(1000, $ganada->costo_real);
-        $this->assertSame(1200, $ganada->venta_sin_flete);
-        $this->assertSame(200, $ganada->utilidad_real);
         $this->assertSame(62, $ganada->comision_a_pagar);
         $this->assertSame('20%', $ganada->comision_pct_label);
         $this->assertSame($ganada->comision_20 + $ganada->pago, $ganada->a_pagar);
         $this->assertSame($ganada->comision_a_pagar + $ganada->pago, $ganada->a_pagar_utilidad);
-        $this->assertSame(800, $ganada->flete);
-        $this->assertSame($ganada->venta, $ganada->venta_sin_flete + $ganada->flete);
+        $this->assertSame(154, $ganada->flete);
+        $this->assertSame($ganada->venta, $ganada->venta_12 + $ganada->flete);
 
         // RUT propio sin oferta seleccionada: no es ganada (igual productos).
         $soloRut = $enriquecer->invoke($service, $armar('76.111.111-1'));
@@ -688,9 +660,6 @@ class CompraAgilComisionesServiceTest extends TestCase
         $this->assertSame(0, $ajena->venta_12);
         $this->assertSame(0, $ajena->utilidad);
         $this->assertSame(0, $ajena->comision_20);
-        $this->assertSame(0, $ajena->costo_real);
-        $this->assertSame(0, $ajena->venta_sin_flete);
-        $this->assertSame(0, $ajena->utilidad_real);
         $this->assertSame(0, $ajena->comision_a_pagar);
     }
 

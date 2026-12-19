@@ -42,11 +42,9 @@ return [
     'factor_precio_venta_otras' => (float) env('COTIZ_FACTOR_PRECIO_VENTA_OTRAS', 1.30),
     // Comisiones Compra Ágil (solo informe):
     // - costo = (venta − DEX) ÷ factor zona; venta_1.2 = costo × factor_base; utilidad = venta_1.2 − costo − flete maestro.
-    // - Comisión (columna histórica): porcentaje × utilidad, o comision_porcentaje del usuario × venta_1.2.
-    // - Costo real = precio costo × cantidad. Venta sin flete = redondeo(costo real × factor_base).
-    //   Flete = venta − venta sin flete (para cuadrar). Utilidad real = venta sin flete − costo real.
-    //   Comisión (utilidad) = % (usuario o default) × utilidad.
-    //   A pagar = comisión + pago. El informe muestra ese total dos veces.
+    // - Comisión = % propio del ejecutivo, o el porcentaje por defecto si no tiene, sobre la utilidad.
+    // - Flete = venta − venta_1.2. El costo sale de (venta − DEX) ÷ factor, no del precio costo.
+    //   A pagar = comisión + pago.
     //   El resumen suma las notas ganadas de esa zona (el detalle cuadra al agrupar por ejecutivo y zona).
     // - Líneas excluir_comision y flete DEX/maestro se reflejan en el detalle.
     'comisiones' => [
