@@ -231,7 +231,7 @@ class CompraAgilComisionesServiceTest extends TestCase
     }
 
     #[Test]
-    public function comision_a_pagar_es_porcentaje_de_utilidad_real(): void
+    public function comision_a_pagar_es_porcentaje_de_utilidad(): void
     {
         config([
             'cotiz.comisiones.factor_base' => 1.2,
@@ -244,6 +244,8 @@ class CompraAgilComisionesServiceTest extends TestCase
         $montosNota->setAccessible(true);
         $utilidadReal = $ref->getMethod('montosUtilidadReal');
         $utilidadReal->setAccessible(true);
+        $comisionAPagar = $ref->getMethod('comisionAPagar');
+        $comisionAPagar->setAccessible(true);
 
         $lineas = collect([
             new \App\Models\NotaDetalle([
@@ -267,6 +269,7 @@ class CompraAgilComisionesServiceTest extends TestCase
         $this->assertSame(1271456, $con14['costo_real']);
         $this->assertSame(1525747, $con14['venta_sin_flete']);
         $this->assertSame(254291, $con14['utilidad_real']);
+        $this->assertSame(254291, $con14['utilidad']);
         $this->assertSame(35601, $con14['comision_a_pagar']);
         $this->assertSame(1551176 - 1525747, $con14['flete']);
         $this->assertSame($con14['venta'], $con14['venta_sin_flete'] + $con14['flete']);
@@ -274,10 +277,26 @@ class CompraAgilComisionesServiceTest extends TestCase
         $con20 = $montosNota->invoke($service, $lineas, 1.22, null);
         $this->assertSame(50858, $con20['comision_a_pagar']);
 
-        $adan = $utilidadReal->invoke($service, 13489864, null);
+        $adan = $utilidadReal->invoke($service, 13489864);
         $this->assertSame(16187837, $adan['venta_sin_flete']);
         $this->assertSame(2697973, $adan['utilidad_real']);
-        $this->assertSame(539595, $adan['comision_a_pagar']);
+        $this->assertSame(539595, $comisionAPagar->invoke($service, 2697973, null));
+
+        // Nota 17045, opalina: utilidad 12.000 × 14% = 1.680 (no utilidad real 3.899 × 14%).
+        $opalina = collect([
+            new \App\Models\NotaDetalle([
+                'prod_item' => 'OST-OL20C',
+                'prod_valor' => 13000,
+                'prod_valor_costo' => 3249,
+                'cantidad' => 6,
+                'excluir_comision' => false,
+                'envio_dex_unitario' => 0,
+            ]),
+        ]);
+        $linea17045 = $montosNota->invoke($service, $opalina, 1.30, 14.0);
+        $this->assertSame(12000, $linea17045['utilidad']);
+        $this->assertSame(3899, $linea17045['utilidad_real']);
+        $this->assertSame(1680, $linea17045['comision_a_pagar']);
     }
 
     #[Test]
@@ -642,7 +661,7 @@ class CompraAgilComisionesServiceTest extends TestCase
         $this->assertSame(1000, $ganada->costo_real);
         $this->assertSame(1200, $ganada->venta_sin_flete);
         $this->assertSame(200, $ganada->utilidad_real);
-        $this->assertSame(40, $ganada->comision_a_pagar);
+        $this->assertSame(62, $ganada->comision_a_pagar);
         $this->assertSame(800, $ganada->flete);
         $this->assertSame($ganada->venta, $ganada->venta_sin_flete + $ganada->flete);
 

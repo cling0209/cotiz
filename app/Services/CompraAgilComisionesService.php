@@ -190,7 +190,7 @@ class CompraAgilComisionesService
                 'Comisión (utilidad)',
                 'Pago',
                 'A pagar',
-                'Comisión a pagar (utilidad real)',
+                'Comisión a pagar (utilidad)',
             ]);
             foreach ($this->cursorDetalle($filtros) as $fila) {
                 $this->escribirFilaCsvExcel($out, [
@@ -278,7 +278,7 @@ class CompraAgilComisionesService
                 'Comisión (utilidad)',
                 'Pago',
                 'A pagar',
-                'Comisión a pagar (utilidad real)',
+                'Comisión a pagar (utilidad)',
                 'Cuenta en comisión',
                 'Excluido',
             ]);
@@ -444,7 +444,7 @@ class CompraAgilComisionesService
         $venta = (int) $montosLinea['venta'];
         $utilidad = (int) $montosLinea['utilidad'];
         $venta12 = (int) $montosLinea['venta_12'];
-        $reales = $this->montosUtilidadReal($costoReal, $pctCustom);
+        $reales = $this->montosUtilidadReal($costoReal);
         $flete = max(0, $venta - $reales['venta_sin_flete']);
 
         if ($pctCustom !== null) {
@@ -465,7 +465,7 @@ class CompraAgilComisionesService
             'comision' => $comision,
             'pago' => 0,
             'a_pagar' => $comision,
-            'comision_a_pagar' => $reales['comision_a_pagar'],
+            'comision_a_pagar' => $this->comisionAPagar($utilidad, $pctCustom),
         ];
     }
 
@@ -587,7 +587,7 @@ class CompraAgilComisionesService
                 'Comisión (utilidad)',
                 'Pago',
                 'A pagar',
-                'Comisión a pagar (utilidad real)',
+                'Comisión a pagar (utilidad)',
             ];
             $sheet->fromArray([$headers], null, 'A1');
 
@@ -1285,7 +1285,7 @@ class CompraAgilComisionesService
             $comision = (int) round($utilidad * $this->porcentajeComision());
         }
 
-        $reales = $this->montosUtilidadReal($costoReal, $pctCustom);
+        $reales = $this->montosUtilidadReal($costoReal);
         $flete = max(0, $venta - $reales['venta_sin_flete']);
 
         return [
@@ -1300,31 +1300,37 @@ class CompraAgilComisionesService
             'costo_real' => $reales['costo_real'],
             'venta_sin_flete' => $reales['venta_sin_flete'],
             'utilidad_real' => $reales['utilidad_real'],
-            'comision_a_pagar' => $reales['comision_a_pagar'],
+            'comision_a_pagar' => $this->comisionAPagar($utilidad, $pctCustom),
         ];
     }
 
     /**
      * Venta sin flete = redondeo(costo real × 1,2). Utilidad real = esa venta − costo real.
      * Flete (en montosNotaComision) = venta − venta sin flete, para cuadrar.
-     * Comisión a pagar = % del ejecutivo (o 20%) sobre la utilidad real.
      *
-     * @return array{costo_real:int,venta_sin_flete:int,utilidad_real:int,comision_a_pagar:int}
+     * @return array{costo_real:int,venta_sin_flete:int,utilidad_real:int}
      */
-    private function montosUtilidadReal(int $costoReal, ?float $pctCustom): array
+    private function montosUtilidadReal(int $costoReal): array
     {
         $costoReal = max(0, $costoReal);
         $ventaSinFlete = (int) round($costoReal * $this->factorComisionBase());
         $utilidadReal = $ventaSinFlete - $costoReal;
-        $pct = $pctCustom !== null ? ($pctCustom / 100) : $this->porcentajeComision();
-        $comisionAPagar = (int) round($utilidadReal * $pct);
 
         return [
             'costo_real' => $costoReal,
             'venta_sin_flete' => $ventaSinFlete,
             'utilidad_real' => $utilidadReal,
-            'comision_a_pagar' => $comisionAPagar,
         ];
+    }
+
+    /**
+     * Comisión a pagar = % del ejecutivo (o 20%) sobre la utilidad de la nota/línea.
+     */
+    private function comisionAPagar(int $utilidad, ?float $pctCustom): int
+    {
+        $pct = $pctCustom !== null ? ($pctCustom / 100) : $this->porcentajeComision();
+
+        return (int) round(max(0, $utilidad) * $pct);
     }
 
     /**

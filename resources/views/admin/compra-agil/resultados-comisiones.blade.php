@@ -39,14 +39,14 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
         <strong>Venta sin flete</strong> = redondeo(costo real × {{ number_format($factorBase, 1, ',', '.') }}).
         <strong>Flete</strong> = venta − venta sin flete (para cuadrar: venta sin flete + flete = venta).
         <strong>Utilidad real</strong> = venta sin flete − costo real.
-        <strong>Comisión a pagar (utilidad real)</strong> = ese % (20% o el del usuario) sobre la utilidad real de la nota.
+        <strong>Comisión a pagar (utilidad)</strong> = ese % (20% o el del usuario) sobre la utilidad de la nota.
         El resumen suma esas columnas de las filas <strong>ganadas</strong>, agrupadas por <strong>ejecutivo</strong> y <strong>zona</strong>
         (Metropolitana o Región, la misma columna del detalle).
         Líneas marcadas <em>sin comisión</em> no suman. El <strong>pago</strong> (${{ number_format($pagoFijo, 0, ',', '.') }}) es aparte si participó en MP
         e incluye también las no ganadas del mismo ejecutivo y zona.
         <strong>A pagar</strong> = comisión histórica + pago.
         Los Excel de detalle usan <strong>solo los mismos montos del resumen</strong>
-        (Costo, Venta, Venta 1.2, Flete, Venta sin flete, Costo Real, Utilidad Real, Utilidad, Comisión (utilidad), Pago, A pagar, Comisión a pagar (utilidad real)),
+        (Costo, Venta, Venta 1.2, Flete, Venta sin flete, Costo Real, Utilidad Real, Utilidad, Comisión (utilidad), Pago, A pagar, Comisión a pagar (utilidad)),
         sin columnas duplicadas (Total costo / Total venta / Costo real línea / Flete DEX / Flete maestro).
         En productos, cada línea calcula esos montos; al sumar las que <em>Cuenta en comisión = Sí</em> se obtiene la nota / resumen.
         El <strong>Pago</strong> va una vez por cotización (primera línea que cuenta).
@@ -160,7 +160,7 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
                         <th class="text-end">%</th>
                         <th class="text-end">Pago</th>
                         <th class="text-end">A pagar</th>
-                        <th class="text-end col-real" title="% del ejecutivo sobre la utilidad real">Comisión a pagar (utilidad real)</th>
+                        <th class="text-end" title="% del ejecutivo sobre la utilidad">Comisión a pagar (utilidad)</th>
                         <th class="text-end">Acciones</th>
                     </tr>
                 </thead>
@@ -228,7 +228,7 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
                         <td class="text-end small">{{ $fila->comision_pct_label ?? '—' }}</td>
                         <td class="text-end small tabular-nums">${{ number_format($fila->pago, 0, ',', '.') }}</td>
                         <td class="text-end small tabular-nums">${{ number_format($fila->a_pagar, 0, ',', '.') }}</td>
-                        <td class="text-end small fw-semibold tabular-nums col-real">${{ number_format($fila->comision_a_pagar ?? 0, 0, ',', '.') }}</td>
+                        <td class="text-end small fw-semibold tabular-nums">${{ number_format($fila->comision_a_pagar ?? 0, 0, ',', '.') }}</td>
                         <td class="text-end text-nowrap">
                             <div class="d-inline-flex flex-wrap gap-1 justify-content-end">
                                 <button type="button"
