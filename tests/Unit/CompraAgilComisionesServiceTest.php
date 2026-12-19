@@ -175,15 +175,15 @@ class CompraAgilComisionesServiceTest extends TestCase
             'a_pagar_utilidad' => 0,
         ];
         foreach ($columnasPorLinea as $cols) {
-            // 17 = % comisión; montos del resumen: costo=10 … a pagar utilidad=24
-            $this->assertSame('20%', $cols[17]);
+            // 14 = % comisión; montos del resumen: costo=10 … a pagar utilidad=24
+            $this->assertSame('20%', $cols[14]);
             $sumas['costo'] += (int) $cols[10];
             $sumas['venta'] += (int) $cols[11];
             $sumas['venta_12'] += (int) $cols[12];
             $sumas['flete'] += (int) $cols[13];
-            $sumas['venta_sin_flete'] += (int) $cols[14];
-            $sumas['costo_real'] += (int) $cols[15];
-            $sumas['utilidad_real'] += (int) $cols[16];
+            $sumas['venta_sin_flete'] += (int) $cols[15];
+            $sumas['costo_real'] += (int) $cols[16];
+            $sumas['utilidad_real'] += (int) $cols[17];
             $sumas['comision'] += (int) $cols[18];
             $sumas['pago'] += (int) $cols[19];
             $sumas['a_pagar'] += (int) $cols[20];
@@ -195,7 +195,7 @@ class CompraAgilComisionesServiceTest extends TestCase
 
         foreach ($indicesQueCuentan as $i) {
             $this->assertGreaterThan(0, (int) $columnasPorLinea[$i][11], 'venta por línea');
-            $this->assertGreaterThan(0, (int) $columnasPorLinea[$i][15], 'costo real por línea');
+            $this->assertGreaterThan(0, (int) $columnasPorLinea[$i][16], 'costo real por línea');
         }
 
         $this->assertSame($montos['costo'], $sumas['costo']);

@@ -11,10 +11,11 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\LazyCollection;
-use PhpOffice\PhpSpreadsheet\Spreadsheet;
-use PhpOffice\PhpSpreadsheet\Style\Alignment;
-use PhpOffice\PhpSpreadsheet\Style\Fill;
-use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use OpenSpout\Common\Entity\Row;
+use OpenSpout\Common\Entity\Style\CellAlignment;
+use OpenSpout\Common\Entity\Style\CellVerticalAlignment;
+use OpenSpout\Common\Entity\Style\Style;
+use OpenSpout\Writer\XLSX\Writer as XlsxWriter;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CompraAgilComisionesService
@@ -33,6 +34,9 @@ class CompraAgilComisionesService
     public const ZONA_METROPOLITANA = 'Metropolitana';
 
     public const ZONA_REGION = 'Región';
+
+    /** @var list<string> */
+    private array $encabezadosExcelComision = [];
 
     public function factorComisionBase(): float
     {
@@ -174,48 +178,28 @@ class CompraAgilComisionesService
      */
     public function exportarDetalle(array $filtros = []): StreamedResponse
     {
-        $filename = 'comisiones_detalle_' . now()->format('Ymd_His') . '.csv';
+        $filename = 'comisiones_detalle_' . now()->format('Ymd_His') . '.xlsx';
+        $headers = array_merge([
+            'Nota',
+            'Fecha de creación',
+            'Código CA',
+            'Seguimiento',
+            'Participó MP',
+            'Ganada',
+            'Orden compra',
+            'OC nota',
+            'OC MP',
+            'OC no coincide',
+            'Fecha envío OC o última modificación',
+            'Ejecutivo',
+            'Región',
+            'Zona',
+            'Factor',
+        ], $this->encabezadosMontosComision());
 
-        return response()->streamDownload(function () use ($filtros) {
-            set_time_limit(0);
-
-            $out = fopen('php://output', 'w');
-            $this->escribirPrefijoExcelCsv($out);
-            // Mismos conceptos de montos que el resumen (sin Flete DEX/maestro ni columnas duplicadas).
-            $this->escribirFilaCsvExcel($out, [
-                'Nota',
-                'Fecha de creación',
-                'Código CA',
-                'Seguimiento',
-                'Participó MP',
-                'Ganada',
-                'Orden compra',
-                'OC nota',
-                'OC MP',
-                'OC no coincide',
-                'Fecha envío OC o última modificación',
-                'Ejecutivo',
-                'Región',
-                'Zona',
-                'Factor',
-                'Costo',
-                'Venta',
-                'Venta 1.2',
-                'Flete',
-                'Venta sin Flete',
-                'Costo Real',
-                'Utilidad Real',
-                '% comisión',
-                'Comisión',
-                'Pago',
-                'A pagar',
-                'Utilidad',
-                'Comisión (utilidad)',
-                'Pago',
-                'A pagar',
-            ]);
+        return $this->descargarExcelComisiones($filename, 'Detalle', $headers, function (XlsxWriter $writer) use ($filtros) {
             foreach ($this->cursorDetalle($filtros) as $fila) {
-                $this->escribirFilaCsvExcel($out, [
+                $this->escribirFilaExcelComisiones($writer, array_merge([
                     $fila->nronota,
                     $fila->fecha_creacion?->format('d/m/Y') ?? '',
                     $fila->codigo_proceso,
@@ -230,28 +214,11 @@ class CompraAgilComisionesService
                     $fila->ejecutivo,
                     $fila->region_nombre,
                     $fila->zona_resumen,
-                    number_format($fila->factor, 2, ',', ''),
-                    $fila->costo,
-                    $fila->venta,
-                    $fila->venta_12,
-                    $fila->flete,
-                    $fila->venta_sin_flete,
-                    $fila->costo_real,
-                    $fila->utilidad_real,
-                    $fila->comision_pct_label,
-                    $fila->comision_20,
-                    $fila->pago,
-                    $fila->a_pagar,
-                    $fila->utilidad,
-                    $fila->comision_a_pagar,
-                    $fila->pago,
-                    $fila->a_pagar_utilidad,
-                ]);
+                    (float) $fila->factor,
+                ], $this->valoresMontosComision($fila)));
+                unset($fila->seguimiento);
             }
-            fclose($out);
-        }, $filename, [
-            'Content-Type' => 'text/csv; charset=Windows-1252',
-        ]);
+        });
     }
 
     /**
@@ -261,56 +228,36 @@ class CompraAgilComisionesService
      */
     public function exportarDetalleProductos(array $filtros = []): StreamedResponse
     {
-        $filename = 'comisiones_detalle_productos_' . now()->format('Ymd_His') . '.csv';
+        $filename = 'comisiones_detalle_productos_' . now()->format('Ymd_His') . '.xlsx';
+        $headers = array_merge([
+            'Nota',
+            'Fecha de creación',
+            'Código CA',
+            'Seguimiento',
+            'Participó MP',
+            'Ganada',
+            'Orden compra',
+            'Fecha envío OC o última modificación',
+            'Ejecutivo',
+            'Región',
+            'Zona',
+            'Factor',
+            'Código',
+            'Descripción maestro',
+            'Cod. Softland',
+            'ID Agile',
+            'Descripción Agile (MP)',
+            'Obs. interna',
+            'Obs. cliente',
+            'Cantidad',
+            'Precio costo',
+            'Precio unitario',
+        ], $this->encabezadosMontosComision(), [
+            'Cuenta en comisión',
+            'Excluido',
+        ]);
 
-        return response()->streamDownload(function () use ($filtros) {
-            set_time_limit(0);
-
-            $out = fopen('php://output', 'w');
-            $this->escribirPrefijoExcelCsv($out);
-            // Producto + mismos conceptos de montos del resumen (sin Total costo/venta ni Costo real línea duplicados).
-            $this->escribirFilaCsvExcel($out, [
-                'Nota',
-                'Fecha de creación',
-                'Código CA',
-                'Seguimiento',
-                'Participó MP',
-                'Ganada',
-                'Orden compra',
-                'Fecha envío OC o última modificación',
-                'Ejecutivo',
-                'Región',
-                'Zona',
-                'Factor',
-                'Código',
-                'Descripción maestro',
-                'Cod. Softland',
-                'ID Agile',
-                'Descripción Agile (MP)',
-                'Obs. interna',
-                'Obs. cliente',
-                'Cantidad',
-                'Precio costo',
-                'Precio unitario',
-                'Costo',
-                'Venta',
-                'Venta 1.2',
-                'Flete',
-                'Venta sin flete',
-                'Costo Real',
-                'Utilidad Real',
-                '% comisión',
-                'Comisión',
-                'Pago',
-                'A pagar',
-                'Utilidad',
-                'Comisión (utilidad)',
-                'Pago',
-                'A pagar',
-                'Cuenta en comisión',
-                'Excluido',
-            ]);
-
+        return $this->descargarExcelComisiones($filename, 'Detalle productos', $headers, function (XlsxWriter $writer) use ($filtros) {
             $ganadas = $this->cursorDetalle($filtros, 500, ['nota.detalle.producto'])->filter(fn(object $fila) => $fila->es_ganada);
 
             foreach ($ganadas as $fila) {
@@ -326,13 +273,14 @@ class CompraAgilComisionesService
                     $fila->ejecutivo,
                     $fila->region_nombre,
                     $fila->zona_resumen,
-                    number_format($fila->factor, 2, ',', ''),
+                    (float) $fila->factor,
                 ];
 
                 $lineas = ($fila->seguimiento->nota?->detalle ?? collect())->sortBy('orden');
 
                 if ($lineas->isEmpty()) {
-                    $this->escribirFilaCsvExcel($out, array_merge($cabecera, array_fill(0, 27, '')));
+                    $this->escribirFilaExcelComisiones($writer, array_merge($cabecera, array_fill(0, 27, '')));
+                    unset($fila->seguimiento);
 
                     continue;
                 }
@@ -356,14 +304,11 @@ class CompraAgilComisionesService
                 );
 
                 foreach ($columnasPorLinea as $cols) {
-                    $this->escribirFilaCsvExcel($out, array_merge($cabecera, $cols));
+                    $this->escribirFilaExcelComisiones($writer, array_merge($cabecera, $cols));
                 }
+                unset($fila->seguimiento);
             }
-
-            fclose($out);
-        }, $filename, [
-            'Content-Type' => 'text/csv; charset=Windows-1252',
-        ]);
+        });
     }
 
     /**
@@ -429,10 +374,10 @@ class CompraAgilComisionesService
             $conceptos['venta'],
             $conceptos['venta_12'],
             $conceptos['flete'],
+            $this->etiquetaPorcentajeComision($pctCustom),
             $conceptos['venta_sin_flete'],
             $conceptos['costo_real'],
             $conceptos['utilidad_real'],
-            $this->etiquetaPorcentajeComision($pctCustom),
             $conceptos['comision'],
             $conceptos['pago'],
             $conceptos['a_pagar'],
@@ -516,9 +461,9 @@ class CompraAgilComisionesService
             'venta' => 11,
             'venta_12' => 12,
             'flete' => 13,
-            'venta_sin_flete' => 14,
-            'costo_real' => 15,
-            'utilidad_real' => 16,
+            'venta_sin_flete' => 15,
+            'costo_real' => 16,
+            'utilidad_real' => 17,
             'comision' => 18,
             'pago' => 19,
             'a_pagar' => 20,
@@ -605,162 +550,30 @@ class CompraAgilComisionesService
      */
     public function exportarResumen(array $filtros = []): StreamedResponse
     {
-        set_time_limit(0);
-        $filas = $this->resumenPorEjecutivo($filtros);
         $filename = 'comisiones_resumen_ejecutivo_' . now()->format('Ymd_His') . '.xlsx';
+        $headers = array_merge([
+            'Ejecutivo',
+            'Zona',
+            'Cantidad cotizaciones',
+        ], $this->encabezadosMontosComision());
 
-        return response()->streamDownload(function () use ($filas) {
-            $spreadsheet = new Spreadsheet;
-            $sheet = $spreadsheet->getActiveSheet();
-            $sheet->setTitle('Resumen ejecutivo');
-
-            $headers = [
-                'Ejecutivo',
-                'Zona',
-                'Cantidad cotizaciones',
-                'Costo',
-                'Venta',
-                'Venta 1.2',
-                'Flete',
-                'Venta sin Flete',
-                'Costo Real',
-                'Utilidad Real',
-                '% comisión',
-                'Comisión',
-                'Pago',
-                'A pagar',
-                'Utilidad',
-                'Comisión (utilidad)',
-                'Pago',
-                'A pagar',
-            ];
-            $sheet->fromArray([$headers], null, 'A1');
-
-            $headerRange = 'A1:R1';
-            $sheet->getStyle($headerRange)->applyFromArray([
-                'font' => [
-                    'bold' => true,
-                    'color' => ['rgb' => '000000'],
-                ],
-                'fill' => [
-                    'fillType' => Fill::FILL_SOLID,
-                    'startColor' => ['rgb' => 'D9D9D9'],
-                ],
-                'alignment' => [
-                    'horizontal' => Alignment::HORIZONTAL_LEFT,
-                    'vertical' => Alignment::VERTICAL_CENTER,
-                    'wrapText' => false,
-                ],
-            ]);
-            $sheet->getRowDimension(1)->setRowHeight(18);
-
-            $row = 2;
+        return $this->descargarExcelComisiones($filename, 'Resumen ejecutivo', $headers, function (XlsxWriter $writer) use ($filtros) {
             $ejecutivoAnterior = null;
-            foreach ($filas as $fila) {
+            foreach ($this->resumenPorEjecutivo($filtros) as $fila) {
                 $userKey = $fila->ejecutivo_username ?: $fila->ejecutivo;
                 if ($ejecutivoAnterior !== null && $ejecutivoAnterior !== $userKey) {
-                    $row++;
+                    $this->escribirFilaExcelComisiones($writer, array_fill(0, count($this->encabezadosMontosComision()) + 3, ''));
                 }
 
-                $sheet->fromArray([[
+                $this->escribirFilaExcelComisiones($writer, array_merge([
                     $fila->ejecutivo,
                     $fila->zona,
                     (int) $fila->cantidad_cotizaciones,
-                    (int) $fila->costo,
-                    (int) $fila->venta,
-                    (int) $fila->venta_12,
-                    (int) $fila->flete,
-                    (int) $fila->venta_sin_flete,
-                    (int) $fila->costo_real,
-                    (int) $fila->utilidad_real,
-                    (string) $fila->comision_pct_label,
-                    (int) $fila->comision_20,
-                    (int) $fila->pago,
-                    (int) $fila->a_pagar,
-                    (int) $fila->utilidad,
-                    (int) $fila->comision_a_pagar,
-                    (int) $fila->pago,
-                    (int) $fila->a_pagar_utilidad,
-                ]], null, 'A' . $row);
+                ], $this->valoresMontosComision($fila)));
 
                 $ejecutivoAnterior = $userKey;
-                $row++;
             }
-
-            $lastDataRow = max(2, $row - 1);
-            if ($filas->isNotEmpty()) {
-                $sheet->getStyle('C2:J' . $lastDataRow)
-                    ->getNumberFormat()
-                    ->setFormatCode('#,##0');
-                $sheet->getStyle('L2:R' . $lastDataRow)
-                    ->getNumberFormat()
-                    ->setFormatCode('#,##0');
-                $sheet->getStyle('C2:R' . $lastDataRow)
-                    ->getAlignment()
-                    ->setHorizontal(Alignment::HORIZONTAL_RIGHT);
-            }
-
-            $colores = [
-                'E' => 'FFF2CC',
-                'G' => 'FFF2CC',
-                'H' => 'C6EFCE',
-                'I' => 'C6EFCE',
-                'J' => 'C6EFCE',
-                'K' => 'FFF2CC',
-                'L' => 'FFF2CC',
-                'N' => 'C6EFCE',
-                'P' => 'FFF2CC',
-                'R' => 'C6EFCE',
-            ];
-            foreach ($colores as $col => $rgb) {
-                $sheet->getStyle($col . '1')->getFill()
-                    ->setFillType(Fill::FILL_SOLID)
-                    ->getStartColor()->setRGB($rgb);
-                if ($filas->isNotEmpty()) {
-                    $sheet->getStyle($col . '2:' . $col . $lastDataRow)->getFill()
-                        ->setFillType(Fill::FILL_SOLID)
-                        ->getStartColor()->setRGB($rgb);
-                }
-            }
-
-            foreach (range('A', 'R') as $col) {
-                $sheet->getColumnDimension($col)->setAutoSize(true);
-            }
-
-            $minWidths = [
-                'A' => 18,
-                'B' => 14,
-                'C' => 22,
-                'D' => 12,
-                'E' => 14,
-                'F' => 12,
-                'G' => 12,
-                'H' => 16,
-                'I' => 14,
-                'J' => 14,
-                'K' => 12,
-                'L' => 14,
-                'M' => 12,
-                'N' => 12,
-                'O' => 12,
-                'P' => 18,
-                'Q' => 12,
-                'R' => 12,
-            ];
-            foreach ($minWidths as $col => $min) {
-                $dim = $sheet->getColumnDimension($col);
-                $current = (float) ($dim->getWidth() ?: 0);
-                if ($current < $min) {
-                    $dim->setAutoSize(false);
-                    $dim->setWidth($min);
-                }
-            }
-
-            (new Xlsx($spreadsheet))->save('php://output');
-            $spreadsheet->disconnectWorksheets();
-        }, $filename, [
-            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        ]);
+        });
     }
 
     /**
@@ -1529,6 +1342,188 @@ class CompraAgilComisionesService
         return abs(round($factor, 2) - $factorRm) < 0.001
             ? self::ZONA_METROPOLITANA
             : self::ZONA_REGION;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function encabezadosMontosComision(): array
+    {
+        return [
+            'Costo',
+            'Venta',
+            'Venta 1.2',
+            'Flete',
+            '% comisión',
+            'Venta sin flete',
+            'Costo Real',
+            "Utilidad Real\n(Venta sin Flete - Costo Real)",
+            'Comisión',
+            "Pago x\nCotización Realizada",
+            'A pagar',
+            "Utilidad\n(Venta 1.2 - Costo)",
+            'Comisión',
+            "Pago x\nCotización Realizada",
+            'A pagar',
+        ];
+    }
+
+    /**
+     * @return list<int|string>
+     */
+    private function valoresMontosComision(object $fila): array
+    {
+        return [
+            (int) $fila->costo,
+            (int) $fila->venta,
+            (int) $fila->venta_12,
+            (int) $fila->flete,
+            (string) $fila->comision_pct_label,
+            (int) $fila->venta_sin_flete,
+            (int) $fila->costo_real,
+            (int) $fila->utilidad_real,
+            (int) $fila->comision_20,
+            (int) $fila->pago,
+            (int) $fila->a_pagar,
+            (int) $fila->utilidad,
+            (int) $fila->comision_a_pagar,
+            (int) $fila->pago,
+            (int) $fila->a_pagar_utilidad,
+        ];
+    }
+
+    /**
+     * @param  list<string>  $headers
+     * @param  callable(XlsxWriter): void  $escribirFilas
+     */
+    private function descargarExcelComisiones(string $filename, string $titulo, array $headers, callable $escribirFilas): StreamedResponse
+    {
+        return response()->streamDownload(function () use ($titulo, $headers, $escribirFilas) {
+            set_time_limit(0);
+
+            $writer = new XlsxWriter;
+            $writer->openToFile('php://output');
+            $writer->getCurrentSheet()->setName($titulo);
+
+            foreach ($headers as $indice => $header) {
+                $ancho = str_contains($header, "\n") || mb_strlen($header) > 16 ? 18 : 14;
+                if ($indice < 3) {
+                    $ancho = max($ancho, 16);
+                }
+                $writer->getCurrentSheet()->setColumnWidth($ancho, $indice + 1);
+            }
+
+            $this->encabezadosExcelComision = $headers;
+            $this->escribirEncabezadoExcelComisiones($writer, $headers);
+            $escribirFilas($writer);
+            $writer->close();
+        }, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
+
+    /**
+     * @param  list<string>  $headers
+     */
+    private function escribirEncabezadoExcelComisiones(XlsxWriter $writer, array $headers): void
+    {
+        $base = (new Style)
+            ->setFontBold()
+            ->setShouldWrapText()
+            ->setCellAlignment(CellAlignment::CENTER)
+            ->setCellVerticalAlignment(CellVerticalAlignment::CENTER)
+            ->setBackgroundColor('D9D9D9');
+        $salmon = (clone $base)->setBackgroundColor('F8CBAD');
+        $azul = (clone $base)->setBackgroundColor('DDEBF7');
+
+        $cells = [];
+        foreach ($headers as $indice => $header) {
+            $cells[] = \OpenSpout\Common\Entity\Cell::fromValue($header, $this->estiloBloqueComision($headers, $indice, $base, $salmon, $azul));
+        }
+
+        $row = new Row($cells);
+        $row->setHeight(36);
+        $writer->addRow($row);
+    }
+
+    /**
+     * @param  list<mixed>  $valores
+     */
+    private function escribirFilaExcelComisiones(XlsxWriter $writer, array $valores): void
+    {
+        $numero = (new Style)
+            ->setFormat('#,##0')
+            ->setCellAlignment(CellAlignment::RIGHT);
+        $salmon = (clone $numero)->setBackgroundColor('F8CBAD');
+        $azul = (clone $numero)->setBackgroundColor('DDEBF7');
+        $textoSalmon = (new Style)
+            ->setBackgroundColor('F8CBAD')
+            ->setCellAlignment(CellAlignment::CENTER);
+
+        $headers = $this->encabezadosExcelComision;
+        $inicioMontos = array_search('Costo', $headers, true);
+        $inicioMontos = $inicioMontos === false ? count($valores) : (int) $inicioMontos;
+        $factor = (new Style)
+            ->setFormat('0.00')
+            ->setCellAlignment(CellAlignment::RIGHT);
+
+        $cells = [];
+        foreach ($valores as $indice => $valor) {
+            $style = null;
+            $offset = $indice - $inicioMontos;
+            if ($offset >= 0 && $offset < count($this->encabezadosMontosComision())) {
+                $bloque = $this->bloqueComisionPorOffset($offset);
+                if ($bloque === 'salmon') {
+                    $style = is_numeric($valor) ? $salmon : $textoSalmon;
+                } elseif ($bloque === 'azul') {
+                    $style = $azul;
+                } elseif (is_int($valor) || is_float($valor)) {
+                    $style = $numero;
+                }
+            } elseif (($headers[$indice] ?? '') === 'Factor') {
+                $style = $factor;
+            } elseif (is_int($valor) || is_float($valor)) {
+                $style = $numero;
+            }
+
+            if (is_int($valor) || is_float($valor) || is_string($valor) || $valor === null) {
+                $cells[] = \OpenSpout\Common\Entity\Cell::fromValue($valor, $style);
+            } else {
+                $cells[] = \OpenSpout\Common\Entity\Cell::fromValue((string) $valor, $style);
+            }
+        }
+
+        $writer->addRow(new Row($cells));
+    }
+
+    /**
+     * @param  list<string>  $headers
+     */
+    private function estiloBloqueComision(array $headers, int $indice, Style $base, Style $salmon, Style $azul): Style
+    {
+        $inicio = array_search('Costo', $headers, true);
+        $offset = $inicio === false ? -1 : $indice - (int) $inicio;
+        $bloque = $this->bloqueComisionPorOffset($offset);
+
+        return match ($bloque) {
+            'salmon' => $salmon,
+            'azul' => $azul,
+            default => $base,
+        };
+    }
+
+    private function bloqueComisionPorOffset(int $offset): ?string
+    {
+        // % comisión + bloque real hasta el primer A pagar.
+        if ($offset >= 4 && $offset <= 10) {
+            return 'salmon';
+        }
+        // Utilidad, comisión, pago y segundo A pagar.
+        if ($offset >= 11 && $offset <= 14) {
+            return 'azul';
+        }
+
+        return null;
     }
 
     /**
