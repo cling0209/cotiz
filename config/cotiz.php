@@ -45,7 +45,8 @@ return [
     // - Comisión (columna histórica): porcentaje × utilidad, o comision_porcentaje del usuario × venta_1.2.
     // - Costo real = precio costo × cantidad. Venta sin flete = redondeo(costo real × factor_base).
     //   Flete = venta − venta sin flete (para cuadrar). Utilidad real = venta sin flete − costo real.
-    //   Comisión a pagar = % (usuario o default) × utilidad.
+    //   Comisión (utilidad) = % (usuario o default) × utilidad.
+    //   A pagar = comisión + pago. El informe muestra ese total dos veces.
     //   El resumen suma las notas ganadas de esa zona (el detalle cuadra al agrupar por ejecutivo y zona).
     // - Líneas excluir_comision y flete DEX/maestro se reflejan en el detalle.
     'comisiones' => [

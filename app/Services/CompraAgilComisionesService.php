@@ -100,7 +100,7 @@ class CompraAgilComisionesService
      * - Venta sin flete, utilidad real y comisión a pagar son la suma de las notas ganadas
      *   (cada nota ya trae el redondeo), para que el detalle cuadre con el resumen.
      * - Pago: todas las cotizaciones del grupo en las que esta empresa participó en MP.
-     * - A pagar = comisión histórica (ganadas) + pago (participaciones).
+     * - A pagar = comisión + pago. Hay dos totales: comisión histórica y comisión sobre utilidad.
      * Si la nota no tiene región, la zona se deduce por factor (1,22 = RM).
      *
      * @param  array<string, mixed>  $filtros
@@ -128,10 +128,12 @@ class CompraAgilComisionesService
                     'costo_real' => 0,
                     'utilidad_real' => 0,
                     'utilidad' => 0,
+                    'comision_pct_label' => $fila->comision_pct_label,
                     'comision_20' => 0,
                     'pago' => 0,
                     'a_pagar' => 0,
                     'comision_a_pagar' => 0,
+                    'a_pagar_utilidad' => 0,
                 ];
             }
 
@@ -153,6 +155,7 @@ class CompraAgilComisionesService
             }
 
             $grupo->a_pagar = $grupo->comision_20 + $grupo->pago;
+            $grupo->a_pagar_utilidad = $grupo->comision_a_pagar + $grupo->pago;
             unset($fila->seguimiento);
         }
 
@@ -202,11 +205,14 @@ class CompraAgilComisionesService
                 'Venta sin Flete',
                 'Costo Real',
                 'Utilidad Real',
+                '% comisión',
+                'Comisión',
+                'Pago',
+                'A pagar',
                 'Utilidad',
                 'Comisión (utilidad)',
                 'Pago',
                 'A pagar',
-                'Comisión a pagar (utilidad)',
             ]);
             foreach ($this->cursorDetalle($filtros) as $fila) {
                 $this->escribirFilaCsvExcel($out, [
@@ -232,11 +238,14 @@ class CompraAgilComisionesService
                     $fila->venta_sin_flete,
                     $fila->costo_real,
                     $fila->utilidad_real,
-                    $fila->utilidad,
+                    $fila->comision_pct_label,
                     $fila->comision_20,
                     $fila->pago,
                     $fila->a_pagar,
+                    $fila->utilidad,
                     $fila->comision_a_pagar,
+                    $fila->pago,
+                    $fila->a_pagar_utilidad,
                 ]);
             }
             fclose($out);
@@ -290,11 +299,14 @@ class CompraAgilComisionesService
                 'Venta sin flete',
                 'Costo Real',
                 'Utilidad Real',
+                '% comisión',
+                'Comisión',
+                'Pago',
+                'A pagar',
                 'Utilidad',
                 'Comisión (utilidad)',
                 'Pago',
                 'A pagar',
-                'Comisión a pagar (utilidad)',
                 'Cuenta en comisión',
                 'Excluido',
             ]);
@@ -320,7 +332,7 @@ class CompraAgilComisionesService
                 $lineas = ($fila->seguimiento->nota?->detalle ?? collect())->sortBy('orden');
 
                 if ($lineas->isEmpty()) {
-                    $this->escribirFilaCsvExcel($out, array_merge($cabecera, array_fill(0, 24, '')));
+                    $this->escribirFilaCsvExcel($out, array_merge($cabecera, array_fill(0, 27, '')));
 
                     continue;
                 }
@@ -399,6 +411,7 @@ class CompraAgilComisionesService
                 'pago' => 0,
                 'a_pagar' => 0,
                 'comision_a_pagar' => 0,
+                'a_pagar_utilidad' => 0,
             ];
 
         return [
@@ -419,11 +432,14 @@ class CompraAgilComisionesService
             $conceptos['venta_sin_flete'],
             $conceptos['costo_real'],
             $conceptos['utilidad_real'],
-            $conceptos['utilidad'],
+            $this->etiquetaPorcentajeComision($pctCustom),
             $conceptos['comision'],
             $conceptos['pago'],
             $conceptos['a_pagar'],
+            $conceptos['utilidad'],
             $conceptos['comision_a_pagar'],
+            $conceptos['pago'],
+            $conceptos['a_pagar_utilidad'],
             $cuentaEnComision ? 'Sí' : 'No',
             ! empty($linea->excluir_comision) ? 'Sí' : 'No',
         ];
@@ -451,7 +467,8 @@ class CompraAgilComisionesService
      *   comision:int,
      *   pago:int,
      *   a_pagar:int,
-     *   comision_a_pagar:int
+     *   comision_a_pagar:int,
+     *   a_pagar_utilidad:int
      * }
      */
     private function conceptosResumenPorLinea(array $montosLinea, ?float $pctCustom): array
@@ -482,6 +499,7 @@ class CompraAgilComisionesService
             'pago' => 0,
             'a_pagar' => $comision,
             'comision_a_pagar' => $this->comisionAPagar($utilidad, $pctCustom),
+            'a_pagar_utilidad' => $this->comisionAPagar($utilidad, $pctCustom),
         ];
     }
 
@@ -501,11 +519,13 @@ class CompraAgilComisionesService
             'venta_sin_flete' => 14,
             'costo_real' => 15,
             'utilidad_real' => 16,
-            'utilidad' => 17,
             'comision' => 18,
             'pago' => 19,
             'a_pagar' => 20,
-            'comision_a_pagar' => 21,
+            'utilidad' => 21,
+            'comision_a_pagar' => 22,
+            'pago_utilidad' => 23,
+            'a_pagar_utilidad' => 24,
         ];
     }
 
@@ -530,6 +550,9 @@ class CompraAgilComisionesService
         $columnasPorLinea[$primera][$idx['pago']] = $pagoNota;
         $columnasPorLinea[$primera][$idx['a_pagar']] =
             (int) $columnasPorLinea[$primera][$idx['comision']] + $pagoNota;
+        $columnasPorLinea[$primera][$idx['pago_utilidad']] = $pagoNota;
+        $columnasPorLinea[$primera][$idx['a_pagar_utilidad']] =
+            (int) $columnasPorLinea[$primera][$idx['comision_a_pagar']] + $pagoNota;
 
         $objetivos = [
             'costo' => (int) ($fila->costo ?? 0),
@@ -539,11 +562,13 @@ class CompraAgilComisionesService
             'venta_sin_flete' => (int) ($fila->venta_sin_flete ?? 0),
             'costo_real' => (int) ($fila->costo_real ?? 0),
             'utilidad_real' => (int) ($fila->utilidad_real ?? 0),
-            'utilidad' => (int) ($fila->utilidad ?? 0),
             'comision' => (int) ($fila->comision_20 ?? 0),
             'pago' => $pagoNota,
             'a_pagar' => (int) ($fila->a_pagar ?? 0),
+            'utilidad' => (int) ($fila->utilidad ?? 0),
             'comision_a_pagar' => (int) ($fila->comision_a_pagar ?? 0),
+            'pago_utilidad' => $pagoNota,
+            'a_pagar_utilidad' => (int) ($fila->a_pagar_utilidad ?? ((int) ($fila->comision_a_pagar ?? 0) + $pagoNota)),
         ];
 
         foreach ($objetivos as $concepto => $objetivo) {
@@ -600,15 +625,18 @@ class CompraAgilComisionesService
                 'Venta sin Flete',
                 'Costo Real',
                 'Utilidad Real',
+                '% comisión',
+                'Comisión',
+                'Pago',
+                'A pagar',
                 'Utilidad',
                 'Comisión (utilidad)',
                 'Pago',
                 'A pagar',
-                'Comisión a pagar (utilidad)',
             ];
             $sheet->fromArray([$headers], null, 'A1');
 
-            $headerRange = 'A1:O1';
+            $headerRange = 'A1:R1';
             $sheet->getStyle($headerRange)->applyFromArray([
                 'font' => [
                     'bold' => true,
@@ -645,11 +673,14 @@ class CompraAgilComisionesService
                     (int) $fila->venta_sin_flete,
                     (int) $fila->costo_real,
                     (int) $fila->utilidad_real,
-                    (int) $fila->utilidad,
+                    (string) $fila->comision_pct_label,
                     (int) $fila->comision_20,
                     (int) $fila->pago,
                     (int) $fila->a_pagar,
+                    (int) $fila->utilidad,
                     (int) $fila->comision_a_pagar,
+                    (int) $fila->pago,
+                    (int) $fila->a_pagar_utilidad,
                 ]], null, 'A' . $row);
 
                 $ejecutivoAnterior = $userKey;
@@ -658,10 +689,13 @@ class CompraAgilComisionesService
 
             $lastDataRow = max(2, $row - 1);
             if ($filas->isNotEmpty()) {
-                $sheet->getStyle('C2:O' . $lastDataRow)
+                $sheet->getStyle('C2:J' . $lastDataRow)
                     ->getNumberFormat()
                     ->setFormatCode('#,##0');
-                $sheet->getStyle('C2:O' . $lastDataRow)
+                $sheet->getStyle('L2:R' . $lastDataRow)
+                    ->getNumberFormat()
+                    ->setFormatCode('#,##0');
+                $sheet->getStyle('C2:R' . $lastDataRow)
                     ->getAlignment()
                     ->setHorizontal(Alignment::HORIZONTAL_RIGHT);
             }
@@ -672,7 +706,11 @@ class CompraAgilComisionesService
                 'H' => 'C6EFCE',
                 'I' => 'C6EFCE',
                 'J' => 'C6EFCE',
-                'O' => 'C6EFCE',
+                'K' => 'FFF2CC',
+                'L' => 'FFF2CC',
+                'N' => 'C6EFCE',
+                'P' => 'FFF2CC',
+                'R' => 'C6EFCE',
             ];
             foreach ($colores as $col => $rgb) {
                 $sheet->getStyle($col . '1')->getFill()
@@ -685,7 +723,7 @@ class CompraAgilComisionesService
                 }
             }
 
-            foreach (range('A', 'O') as $col) {
+            foreach (range('A', 'R') as $col) {
                 $sheet->getColumnDimension($col)->setAutoSize(true);
             }
 
@@ -704,7 +742,10 @@ class CompraAgilComisionesService
                 'L' => 14,
                 'M' => 12,
                 'N' => 12,
-                'O' => 18,
+                'O' => 12,
+                'P' => 18,
+                'Q' => 12,
+                'R' => 12,
             ];
             foreach ($minWidths as $col => $min) {
                 $dim = $sheet->getColumnDimension($col);
@@ -1202,9 +1243,7 @@ class CompraAgilComisionesService
             $ordenCompra = '';
         }
 
-        $pctLabel = $pctCustom !== null
-            ? number_format($pctCustom, 2, ',', '').'% venta 1.2'
-            : number_format($this->porcentajeComision() * 100, 0, ',', '').'% utilidad';
+        $pctLabel = $this->etiquetaPorcentajeComision($pctCustom);
 
         $fila = (object) [
             'nronota' => $seg->nronota,
@@ -1243,6 +1282,7 @@ class CompraAgilComisionesService
             'comision_pct_label' => $pctLabel,
             'pago' => $pago,
             'a_pagar' => $comision + $pago,
+            'a_pagar_utilidad' => (int) $montos['comision_a_pagar'] + $pago,
             'seguimiento' => $seg,
         ];
         $fila->fecha_envio_oc_label = $this->formatoFechaEnvioOcFila($fila);
@@ -1348,6 +1388,18 @@ class CompraAgilComisionesService
         $pct = $pctCustom !== null ? ($pctCustom / 100) : $this->porcentajeComision();
 
         return (int) round(max(0, $utilidad) * $pct);
+    }
+
+    /** 20% por defecto, o el % propio del ejecutivo (ej. 14%). */
+    private function etiquetaPorcentajeComision(?float $pctCustom): string
+    {
+        if ($pctCustom !== null) {
+            $texto = rtrim(rtrim(number_format($pctCustom, 2, ',', ''), '0'), ',');
+
+            return $texto.'%';
+        }
+
+        return number_format($this->porcentajeComision() * 100, 0, ',', '').'%';
     }
 
     /**

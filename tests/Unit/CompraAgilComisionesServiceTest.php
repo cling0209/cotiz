@@ -144,6 +144,7 @@ class CompraAgilComisionesServiceTest extends TestCase
             'pago' => $pagoNota,
             'a_pagar' => $montos['comision'] + $pagoNota,
             'comision_a_pagar' => $montos['comision_a_pagar'],
+            'a_pagar_utilidad' => $montos['comision_a_pagar'] + $pagoNota,
         ];
 
         $columnasPorLinea = [];
@@ -165,14 +166,17 @@ class CompraAgilComisionesServiceTest extends TestCase
             'venta_sin_flete' => 0,
             'costo_real' => 0,
             'utilidad_real' => 0,
-            'utilidad' => 0,
             'comision' => 0,
             'pago' => 0,
             'a_pagar' => 0,
+            'utilidad' => 0,
             'comision_a_pagar' => 0,
+            'pago_utilidad' => 0,
+            'a_pagar_utilidad' => 0,
         ];
         foreach ($columnasPorLinea as $cols) {
-            // índices: costo=10 … comisión a pagar=21
+            // 17 = % comisión; montos del resumen: costo=10 … a pagar utilidad=24
+            $this->assertSame('20%', $cols[17]);
             $sumas['costo'] += (int) $cols[10];
             $sumas['venta'] += (int) $cols[11];
             $sumas['venta_12'] += (int) $cols[12];
@@ -180,11 +184,13 @@ class CompraAgilComisionesServiceTest extends TestCase
             $sumas['venta_sin_flete'] += (int) $cols[14];
             $sumas['costo_real'] += (int) $cols[15];
             $sumas['utilidad_real'] += (int) $cols[16];
-            $sumas['utilidad'] += (int) $cols[17];
             $sumas['comision'] += (int) $cols[18];
             $sumas['pago'] += (int) $cols[19];
             $sumas['a_pagar'] += (int) $cols[20];
-            $sumas['comision_a_pagar'] += (int) $cols[21];
+            $sumas['utilidad'] += (int) $cols[21];
+            $sumas['comision_a_pagar'] += (int) $cols[22];
+            $sumas['pago_utilidad'] += (int) $cols[23];
+            $sumas['a_pagar_utilidad'] += (int) $cols[24];
         }
 
         foreach ($indicesQueCuentan as $i) {
@@ -204,6 +210,8 @@ class CompraAgilComisionesServiceTest extends TestCase
         $this->assertSame($pagoNota, $sumas['pago']);
         $this->assertSame($montos['comision'] + $pagoNota, $sumas['a_pagar']);
         $this->assertSame($montos['comision_a_pagar'], $sumas['comision_a_pagar']);
+        $this->assertSame($pagoNota, $sumas['pago_utilidad']);
+        $this->assertSame($montos['comision_a_pagar'] + $pagoNota, $sumas['a_pagar_utilidad']);
     }
 
     #[Test]
@@ -662,6 +670,9 @@ class CompraAgilComisionesServiceTest extends TestCase
         $this->assertSame(1200, $ganada->venta_sin_flete);
         $this->assertSame(200, $ganada->utilidad_real);
         $this->assertSame(62, $ganada->comision_a_pagar);
+        $this->assertSame('20%', $ganada->comision_pct_label);
+        $this->assertSame($ganada->comision_20 + $ganada->pago, $ganada->a_pagar);
+        $this->assertSame($ganada->comision_a_pagar + $ganada->pago, $ganada->a_pagar_utilidad);
         $this->assertSame(800, $ganada->flete);
         $this->assertSame($ganada->venta, $ganada->venta_sin_flete + $ganada->flete);
 

@@ -125,7 +125,7 @@ class User extends Authenticatable
 
     /**
      * % propio de comisión (ej. 14). Null = default config (20%).
-     * Comisión a pagar: ese % sobre la utilidad. La columna Comisión histórica lo aplica sobre venta 1.2.
+     * Comisión (utilidad): ese % sobre la utilidad. La primera Comisión lo aplica sobre venta 1.2.
      */
     public function comisionPorcentajeCustom(): ?float
     {
