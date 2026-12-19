@@ -16,6 +16,7 @@ use OpenSpout\Common\Entity\Row;
 use OpenSpout\Common\Entity\Style\CellAlignment;
 use OpenSpout\Common\Entity\Style\CellVerticalAlignment;
 use OpenSpout\Common\Entity\Style\Style;
+use OpenSpout\Writer\XLSX\Entity\SheetView;
 use OpenSpout\Writer\XLSX\Writer as XlsxWriter;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -1317,6 +1318,9 @@ class CompraAgilComisionesService
             $writer = new XlsxWriter;
             $writer->openToFile('php://output');
             $writer->getCurrentSheet()->setName($titulo);
+            $vista = new SheetView;
+            $vista->setFreezeRow(2);
+            $writer->getCurrentSheet()->setSheetView($vista);
 
             foreach ($headers as $indice => $header) {
                 $ancho = str_contains($header, "\n") || mb_strlen($header) > 16 ? 18 : 14;

@@ -13,6 +13,14 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
     .table-comisiones .col-venta { background-color: #fff3bf !important; color: #212529; }
     .table-comisiones .col-comision { background-color: #fff3bf !important; color: #212529; }
     .table-comisiones .col-total { background-color: #d1e7dd !important; color: #212529; font-weight: 600; }
+    .table-comisiones-wrap { max-height: calc(100vh - 220px); overflow: auto; }
+    .table-comisiones thead th {
+        position: sticky;
+        top: 0;
+        z-index: 3;
+        background-color: var(--admin-primary);
+        color: #fff;
+    }
 </style>
 <div class="container-fluid py-4">
     <div class="d-flex align-items-center gap-2 mb-4">
@@ -129,7 +137,7 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
             </div>
             @endif
         </div>
-        <div class="table-responsive">
+        <div class="table-responsive table-comisiones-wrap">
             <table class="table table-sm table-hover align-middle mb-0 table-comisiones">
                 <thead class="table-dark">
                     <tr>
