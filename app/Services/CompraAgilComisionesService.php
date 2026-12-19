@@ -108,39 +108,55 @@ class CompraAgilComisionesService
      */
     public function resumenPorEjecutivo(array $filtros = []): Collection
     {
-        $filas = $this->cursorDetalle($filtros)->collect();
+        $grupos = [];
 
-        return $filas
-            ->groupBy(function (object $fila) {
-                $user = $fila->ejecutivo_username ?: '(sin ejecutivo)';
+        foreach ($this->cursorDetalle($filtros) as $fila) {
+            $user = $fila->ejecutivo_username ?: '(sin ejecutivo)';
+            $key = $user . '|' . $fila->zona_resumen;
 
-                return $user . '|' . $fila->zona_resumen;
-            })
-            ->map(function (Collection $grupo) {
-                $primera = $grupo->first();
-                $ganadas = $grupo->filter(fn (object $fila) => (bool) $fila->es_ganada);
-                $comision = (int) $ganadas->sum('comision_20');
-                $pago = (int) $grupo->sum('pago');
-
-                return (object) [
-                    'ejecutivo' => $primera->ejecutivo,
-                    'ejecutivo_username' => $primera->ejecutivo_username,
-                    'zona' => $primera->zona_resumen,
-                    'cantidad_cotizaciones' => $ganadas->count(),
-                    'costo' => (int) $ganadas->sum('costo'),
-                    'venta' => (int) $ganadas->sum('venta'),
-                    'venta_12' => (int) $ganadas->sum('venta_12'),
-                    'flete' => (int) $ganadas->sum('flete'),
-                    'venta_sin_flete' => (int) $ganadas->sum('venta_sin_flete'),
-                    'costo_real' => (int) $ganadas->sum('costo_real'),
-                    'utilidad_real' => (int) $ganadas->sum('utilidad_real'),
-                    'utilidad' => (int) $ganadas->sum('utilidad'),
-                    'comision_20' => $comision,
-                    'pago' => $pago,
-                    'a_pagar' => $comision + $pago,
-                    'comision_a_pagar' => (int) $ganadas->sum('comision_a_pagar'),
+            if (! isset($grupos[$key])) {
+                $grupos[$key] = (object) [
+                    'ejecutivo' => $fila->ejecutivo,
+                    'ejecutivo_username' => $fila->ejecutivo_username,
+                    'zona' => $fila->zona_resumen,
+                    'cantidad_cotizaciones' => 0,
+                    'costo' => 0,
+                    'venta' => 0,
+                    'venta_12' => 0,
+                    'flete' => 0,
+                    'venta_sin_flete' => 0,
+                    'costo_real' => 0,
+                    'utilidad_real' => 0,
+                    'utilidad' => 0,
+                    'comision_20' => 0,
+                    'pago' => 0,
+                    'a_pagar' => 0,
+                    'comision_a_pagar' => 0,
                 ];
-            })
+            }
+
+            $grupo = $grupos[$key];
+            $grupo->pago += (int) $fila->pago;
+
+            if ($fila->es_ganada) {
+                $grupo->cantidad_cotizaciones++;
+                $grupo->costo += (int) $fila->costo;
+                $grupo->venta += (int) $fila->venta;
+                $grupo->venta_12 += (int) $fila->venta_12;
+                $grupo->flete += (int) $fila->flete;
+                $grupo->venta_sin_flete += (int) $fila->venta_sin_flete;
+                $grupo->costo_real += (int) $fila->costo_real;
+                $grupo->utilidad_real += (int) $fila->utilidad_real;
+                $grupo->utilidad += (int) $fila->utilidad;
+                $grupo->comision_20 += (int) $fila->comision_20;
+                $grupo->comision_a_pagar += (int) $fila->comision_a_pagar;
+            }
+
+            $grupo->a_pagar = $grupo->comision_20 + $grupo->pago;
+            unset($fila->seguimiento);
+        }
+
+        return collect($grupos)
             ->filter(fn (object $fila) => $fila->cantidad_cotizaciones > 0 || $fila->pago > 0)
             ->sortBy(
                 fn(object $fila) => mb_strtolower((string) $fila->ejecutivo)
@@ -564,6 +580,7 @@ class CompraAgilComisionesService
      */
     public function exportarResumen(array $filtros = []): StreamedResponse
     {
+        set_time_limit(0);
         $filas = $this->resumenPorEjecutivo($filtros);
         $filename = 'comisiones_resumen_ejecutivo_' . now()->format('Ymd_His') . '.xlsx';
 
