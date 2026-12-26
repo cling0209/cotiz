@@ -43,7 +43,7 @@
             </a>
             @if(auth()->user()->isSuperAdmin())
                 <div class="dropdown">
-                    <a href="#" class="nav-link-admin dropdown-toggle {{ request()->routeIs('admin.cotizaciones.adjudicadas.*') || request()->routeIs('admin.compra-agil.analisis.*') || request()->routeIs('admin.compra-agil.resultados.*') ? 'active' : '' }}"
+                    <a href="#" class="nav-link-admin dropdown-toggle {{ request()->routeIs('admin.cotizaciones.adjudicadas.*') || request()->routeIs('admin.cotizaciones.trazabilidad-correos.*') || request()->routeIs('admin.compra-agil.analisis.*') || request()->routeIs('admin.compra-agil.resultados.*') ? 'active' : '' }}"
                        data-bs-toggle="dropdown" aria-expanded="false">
                         <i class="bi bi-clipboard-data"></i> Resultados
                     </a>
@@ -60,6 +60,12 @@
                             <a class="dropdown-item {{ request()->routeIs('admin.cotizaciones.adjudicadas.*') ? 'active' : '' }}"
                                href="{{ route('admin.cotizaciones.adjudicadas.index') }}">
                                 <i class="bi bi-check2-circle"></i> Adjudicadas
+                            </a>
+                        </li>
+                        <li>
+                            <a class="dropdown-item {{ request()->routeIs('admin.cotizaciones.trazabilidad-correos.*') ? 'active' : '' }}"
+                               href="{{ route('admin.cotizaciones.trazabilidad-correos.index') }}">
+                                <i class="bi bi-truck"></i> Cargar trazabilidad Correos
                             </a>
                         </li>
                         @if(auth()->user()->canAccessCompraAgilComisiones())

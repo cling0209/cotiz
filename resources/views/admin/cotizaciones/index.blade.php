@@ -413,6 +413,10 @@ $filtros,
                     title="Reporte OC + despacho de Reicol y Rómulo (según fechas del listado; puede tardar si el otro sitio está dormido)">
                     Descargar OC / despachos
                 </button>
+                <a href="{{ route('admin.cotizaciones.trazabilidad-correos.index') }}" class="btn btn-outline-primary btn-sm"
+                    title="Cargar el Excel de trazabilidad de Correos de Chile y actualizar despachos por O/C">
+                    Cargar trazabilidad Correos
+                </a>
                 <a href="{{ route('admin.cotizaciones.export.aceptadas-totales-producto', $exportFechaQuery) }}" class="btn btn-secondary btn-sm" data-no-loader
                     title="Totales acumulados por producto de cotizaciones aceptadas (según fechas del listado)">
                     Descargar aceptadas totales por producto

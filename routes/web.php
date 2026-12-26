@@ -8,6 +8,7 @@ use App\Http\Controllers\Web\Admin\CompraAgilAnalisisController;
 use App\Http\Controllers\Web\Admin\CompraAgilBusquedaController;
 use App\Http\Controllers\Web\Admin\CompraAgilResultadosController;
 use App\Http\Controllers\Web\Admin\CorreosChileTarifaController;
+use App\Http\Controllers\Web\Admin\CorreosChileTrazabilidadController;
 use App\Http\Controllers\Web\Admin\CotizacionCargaArchivoController;
 use App\Http\Controllers\Web\Admin\CotizacionController;
 use App\Http\Controllers\Web\Admin\CotizacionEnvioDexController;
@@ -282,6 +283,10 @@ Route::prefix('admin')->name('admin.')->group(function () {
         });
 
         Route::middleware('superadmin')->group(function () {
+            Route::get('cotizaciones/trazabilidad-correos', [CorreosChileTrazabilidadController::class, 'index'])->name('cotizaciones.trazabilidad-correos.index');
+            Route::post('cotizaciones/trazabilidad-correos/previsualizar', [CorreosChileTrazabilidadController::class, 'previsualizar'])->name('cotizaciones.trazabilidad-correos.previsualizar');
+            Route::post('cotizaciones/trazabilidad-correos/confirmar', [CorreosChileTrazabilidadController::class, 'confirmar'])->name('cotizaciones.trazabilidad-correos.confirmar');
+
             Route::get('cotizaciones/adjudicadas', [AdjudicadaListadoController::class, 'index'])->name('cotizaciones.adjudicadas.index');
             Route::get('cotizaciones/adjudicadas/export/detalle', [AdjudicadaListadoController::class, 'exportDetalle'])->name('cotizaciones.adjudicadas.export.detalle');
             Route::get('cotizaciones/adjudicadas/export/sin-codigo-softland', [AdjudicadaListadoController::class, 'exportSinCodigoSoftland'])->name('cotizaciones.adjudicadas.export.sin-codigo-softland');
