@@ -6,6 +6,7 @@ use App\Models\Nota;
 use App\Models\NotaDespacho;
 use App\Models\NotaMpOferta;
 use App\Models\NotaMpSeguimiento;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 class NotaService
@@ -57,6 +58,35 @@ class NotaService
 
             return $nota;
         });
+    }
+
+    /**
+     * Nota con región (de Mercado Público / Oportunidades): región, nombre y factor quedan fijos
+     * salvo para superadmin / admin cliente. Aplica a formulario, importación Compra Ágil y Cotizar IA.
+     * Sin usuario (procesos de sistema) no se filtra.
+     *
+     * @param  array<string, mixed>  $datos
+     * @return array<string, mixed>
+     */
+    private function filtrarRegionSegunPermiso(Nota $nota, array $datos, ?string $usuarioModifica): array
+    {
+        if (! $nota->tieneFactorPorRegion()) {
+            return $datos;
+        }
+
+        $username = trim((string) $usuarioModifica);
+        $user = $username !== '' ? User::query()->where('username', $username)->first() : null;
+        if (! $user || $user->puedeCambiarFactorNota($nota)) {
+            return $datos;
+        }
+
+        if (array_key_exists('region', $datos)) {
+            // Días hábiles que acompañan a otra región (importación): se mantienen los de la región fija.
+            unset($datos['diashabiles']);
+        }
+        unset($datos['region'], $datos['nombre_region'], $datos['factor_precio_venta']);
+
+        return $datos;
     }
 
     public function codigoInternoParaNota(int $nronota): string
@@ -328,6 +358,8 @@ class NotaService
 
     public function modificarCabecera(Nota $nota, array $datos, ?string $usuarioModifica = null): Nota
     {
+        $datos = $this->filtrarRegionSegunPermiso($nota, $datos, $usuarioModifica);
+
         $encargadoAnterior = strtoupper(trim((string) $nota->encargado));
         $encargadoNuevo = strtoupper(trim((string) ($datos['encargado'] ?? $nota->encargado)));
 

@@ -2023,7 +2023,7 @@ class CotizacionController extends Controller
             return $datos;
         }
 
-        unset($datos['factor_precio_venta'], $datos['region']);
+        unset($datos['factor_precio_venta'], $datos['region'], $datos['nombre_region']);
 
         return $datos;
     }
@@ -2075,6 +2075,9 @@ class CotizacionController extends Controller
         unset($datos['region']);
         $codigo = strtoupper(trim((string) ($datos['encargado'] ?? $nota->encargado)));
         $opp = $this->compraAgilImport->datosNotaDesdeOportunidad($codigo);
+        if ($opp === []) {
+            $opp = $this->datosNotaDesdeMercadoPublico($codigo);
+        }
 
         foreach ($opp as $campo => $valor) {
             if (in_array($campo, self::CAMPOS_REGION_OPORTUNIDAD, true)) {
@@ -2095,6 +2098,32 @@ class CotizacionController extends Controller
         }
 
         return $datos;
+    }
+
+    /**
+     * Código Compra Ágil sin oportunidad guardada: toma organismo y región del detalle MP.
+     * Si MP no responde se graba igual, sin región (la existencia ya se validó antes).
+     *
+     * @return array<string, mixed>
+     */
+    private function datosNotaDesdeMercadoPublico(string $codigo): array
+    {
+        if (! $this->compraAgilOportunidad->esCodigoCompraAgil($codigo)
+            || ! $this->notaMpResultados->apiConfigurada()) {
+            return [];
+        }
+
+        try {
+            return $this->compraAgilImport->datosNotaDesdeDetalleMp(
+                $this->compraAgilOportunidad->detalleParaCarga($codigo),
+            );
+        } catch (RuntimeException) {
+            return [];
+        } catch (Throwable $e) {
+            report($e);
+
+            return [];
+        }
     }
 
     /** Si la nota acaba de recibir región, recalcula los precios con el factor de esa zona. */

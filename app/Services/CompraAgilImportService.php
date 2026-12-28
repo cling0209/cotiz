@@ -17,6 +17,7 @@ class CompraAgilImportService
         protected AgileMaeprodService $agileMaeprodService,
         protected AgileVinculoAprendizajeService $vinculoAprendizaje,
         protected CompraAgilOportunidadService $oportunidad,
+        protected CompraAgilPayloadMapper $mapper,
     ) {}
 
     /**
@@ -519,12 +520,53 @@ class CompraAgilImportService
             $region = (int) (CompraAgilRegionScope::codigoDesdeNombre($nombreRegion) ?? 0);
         }
 
+        return $this->datosNotaConRegion([
+            'empresa' => $texto($opp->organismo, $cabPreview['empresa'] ?? null),
+            'rutempresa' => $texto($opp->rut_organismo, $cabPreview['rutempresa'] ?? null),
+            'descripcion' => $texto($opp->nombre, $cabPreview['nombre'] ?? null),
+            'comuna' => $texto($opp->comuna, $cabPreview['comuna'] ?? null),
+            'direccion_entrega' => $texto($opp->direccion, $cabPreview['direccion_entrega'] ?? null),
+        ], $region, $nombreRegion);
+    }
+
+    /**
+     * Mismos datos que {@see datosNotaDesdeOportunidad()}, desde el detalle de Mercado Público
+     * (código Compra Ágil ingresado a mano, sin oportunidad guardada).
+     *
+     * @param  array<string, mixed>  $payload  detalle API
+     * @return array<string, mixed> solo claves con valor
+     */
+    public function datosNotaDesdeDetalleMp(array $payload): array
+    {
+        $cab = $this->mapper->fromDetalle($payload)['cabecera'];
+
+        $nombreRegion = trim((string) ($cab['nombre_region'] ?? ''));
+        $region = (int) ($cab['region'] ?? 0);
+        if ($region <= 0) {
+            $region = (int) (CompraAgilRegionScope::codigoDesdeNombre($nombreRegion) ?? 0);
+        }
+
+        return $this->datosNotaConRegion([
+            'empresa' => trim((string) ($cab['empresa'] ?? '')),
+            'rutempresa' => trim((string) ($cab['rutempresa'] ?? '')),
+            'descripcion' => trim((string) ($cab['nombre'] ?? '')),
+            'comuna' => trim((string) ($cab['comuna'] ?? '')),
+            'direccion_entrega' => trim((string) ($cab['direccion_entrega'] ?? '')),
+        ], $region, $nombreRegion);
+    }
+
+    /**
+     * @param  array{empresa: string, rutempresa: string, descripcion: string, comuna: string, direccion_entrega: string}  $campos
+     * @return array<string, mixed>
+     */
+    private function datosNotaConRegion(array $campos, int $region, string $nombreRegion): array
+    {
         $datos = array_filter([
-            'empresa' => mb_substr($texto($opp->organismo, $cabPreview['empresa'] ?? null), 0, 100),
-            'rutempresa' => mb_substr($texto($opp->rut_organismo, $cabPreview['rutempresa'] ?? null), 0, 10),
-            'descripcion' => mb_substr($texto($opp->nombre, $cabPreview['nombre'] ?? null), 0, 500),
-            'comuna' => mb_substr($texto($opp->comuna, $cabPreview['comuna'] ?? null), 0, 120),
-            'direccion_entrega' => mb_substr($texto($opp->direccion, $cabPreview['direccion_entrega'] ?? null), 0, 255),
+            'empresa' => mb_substr($campos['empresa'], 0, 100),
+            'rutempresa' => mb_substr($campos['rutempresa'], 0, 10),
+            'descripcion' => mb_substr($campos['descripcion'], 0, 500),
+            'comuna' => mb_substr($campos['comuna'], 0, 120),
+            'direccion_entrega' => mb_substr($campos['direccion_entrega'], 0, 255),
         ], static fn (string $v): bool => $v !== '');
 
         if ($region > 0) {

@@ -207,7 +207,7 @@
                     <th>Regi&oacute;n</th>
                     <td>
                         <input type="hidden" name="region" id="region" value="{{ old('region', $nota->region) }}">
-                        <input type="text" name="nombre_region" id="nombre_region" maxlength="100" value="{{ old('nombre_region', $nota->nombre_region) }}" placeholder="Ej. Metropolitana">
+                        <input type="text" name="nombre_region" id="nombre_region" maxlength="100" value="{{ old('nombre_region', $nota->nombre_region) }}" placeholder="Ej. Metropolitana" @readonly(! $puedeCambiarFactor) @if(! $puedeCambiarFactor) title="Regi&oacute;n de Mercado P&uacute;blico; solo un administrador puede cambiarla" @endif>
                     </td>
                     <th>Comuna</th>
                     <td colspan="3"><input type="text" name="comuna" id="comuna" maxlength="120" value="{{ old('comuna', $nota->comuna) }}" placeholder="Comuna de entrega"></td>
