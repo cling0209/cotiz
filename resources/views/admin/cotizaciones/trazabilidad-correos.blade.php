@@ -54,13 +54,17 @@
             <li>Si una O/C tiene varios env&iacute;os, se usa el m&aacute;s reciente y se guardan todos los tracking.</li>
             <li>Si Correos no trae fecha de entrega, en env&iacute;os entregados se usa <strong>Fecha llegada</strong>.</li>
             <li>Solo se actualizan cotizaciones <strong>aceptadas</strong> de este sitio. Primero previsualice y luego confirme.</li>
+            <li><strong>No se pisan despachos ya cargados:</strong> solo se completan los datos vac&iacute;os y el estado solo pasa de <em>en tr&aacute;nsito</em> a <strong>ENTREGADO</strong>. Puede subir el reporte de 15 d&iacute;as todas las veces que quiera.</li>
         </ul>
     </div>
 
     @if(isset($preview))
         @php
             $grupos = $preview['grupos'] ?? [];
-            $ok = collect($grupos)->where('cruce', 'ok')->count();
+            $ok = collect($grupos)->where('cruce', 'ok')->whereIn('accion', ['nuevo', 'completar'])->count();
+            $nuevos = collect($grupos)->where('cruce', 'ok')->where('accion', 'nuevo')->count();
+            $completar = collect($grupos)->where('cruce', 'ok')->where('accion', 'completar')->count();
+            $sinCambios = collect($grupos)->where('cruce', 'ok')->where('accion', 'sin_cambios')->count();
             $noEnc = collect($grupos)->where('cruce', 'no_encontrada')->count();
             $amb = collect($grupos)->where('cruce', 'ambigua')->count();
             $noAce = collect($grupos)->where('cruce', 'no_aceptada')->count();
@@ -74,6 +78,11 @@
                     <div class="col-md-3"><strong>O/C:</strong> {{ $preview['ocs'] }}</div>
                     <div class="col-md-3"><strong>Listas para actualizar:</strong> {{ $ok }}</div>
                 </div>
+                <p class="small mb-2">
+                    Nuevas: {{ $nuevos }}
+                    · Se completan: {{ $completar }}
+                    · Ya cargadas sin cambios: {{ $sinCambios }}
+                </p>
                 @if($noEnc || $amb || $noAce)
                     <p class="small text-muted mb-3">
                         No encontradas: {{ $noEnc }}
@@ -88,6 +97,7 @@
                             <tr>
                                 <th>O/C</th>
                                 <th>Cotizaci&oacute;n</th>
+                                <th>Despacho actual</th>
                                 <th>Tracking</th>
                                 <th>Estado Correos</th>
                                 <th>Estado cotiz</th>
@@ -101,7 +111,7 @@
                             @foreach($grupos as $grupo)
                                 @php
                                     $clase = match($grupo['cruce'] ?? '') {
-                                        'ok' => '',
+                                        'ok' => ($grupo['accion'] ?? '') === 'sin_cambios' ? 'table-light text-muted' : '',
                                         'no_encontrada' => 'table-warning',
                                         default => 'table-danger',
                                     };
@@ -111,6 +121,16 @@
                                     <td>
                                         @if(!empty($grupo['nronota']))
                                             <a href="{{ route('admin.cotizaciones.edit', $grupo['nronota']) }}">#{{ $grupo['nronota'] }}</a>
+                                        @else
+                                            —
+                                        @endif
+                                    </td>
+                                    <td class="small">
+                                        @if(!empty($grupo['despacho_actual']) || !empty($grupo['despacho_actual_estado']))
+                                            {{ $grupo['despacho_actual'] ?: '—' }}
+                                            @if(!empty($grupo['despacho_actual_estado']))
+                                                <br><span class="text-muted">{{ $grupo['despacho_actual_estado'] }}</span>
+                                            @endif
                                         @else
                                             —
                                         @endif

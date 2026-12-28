@@ -49,7 +49,7 @@ class CorreosChileTrazabilidadTest extends TestCase
             ->assertSee('Cargar trazabilidad Correos')
             ->assertSee('Previsualizar')
             ->assertSee('Seleccionar archivo')
-            ->assertSee('Ningún archivo seleccionado')
+            ->assertSee('Ning&uacute;n archivo seleccionado', false)
             ->assertDontSee('Choose File')
             ->assertDontSee('No file chosen');
     }
@@ -134,6 +134,86 @@ class CorreosChileTrazabilidadTest extends TestCase
         $this->assertNull($despacho2->fecha_entrega_real);
 
         $this->assertNull(NotaDespacho::query()->find(18003));
+    }
+
+    public function test_recarga_no_pisa_despachos_ya_cargados_y_solo_avanza_a_entregado(): void
+    {
+        foreach ([18101 => '1111-1-AG26', 18102 => '2222-2-AG26', 18103 => '3333-3-AG26'] as $nro => $oc) {
+            Nota::query()->create([
+                'nronota' => $nro,
+                'descripcion' => 'Nota '.$nro,
+                'fecha' => now()->toDateString(),
+                'usuario' => 'admintraz',
+                'empresa' => 'MUNICIPALIDAD',
+                'encargado' => $nro.'-1-COT26',
+                'enviadoapi' => 0,
+                'estado' => 'aceptada',
+                'ocompra' => $oc,
+                'factor_precio_venta' => 1.22,
+            ]);
+        }
+
+        NotaDespacho::query()->create([
+            'nronota' => 18101,
+            'orden_envio' => 'MANUAL-1',
+            'fecha_salida' => '2026-12-10',
+            'bultos' => 5,
+            'estado_entrega' => 'EN TRANSITO',
+        ]);
+        NotaDespacho::query()->create([
+            'nronota' => 18102,
+            'orden_envio' => 'MANUAL-2',
+            'fecha_salida' => '2026-12-11',
+            'bultos' => 2,
+            'estado_entrega' => 'ENTREGADO',
+            'fecha_entrega_real' => '2026-12-12',
+        ]);
+        NotaDespacho::query()->create([
+            'nronota' => 18103,
+            'orden_envio' => 'MANUAL-3',
+            'fecha_salida' => '2026-12-13',
+            'bultos' => 1,
+            'estado_entrega' => 'DEVOLUCION',
+        ]);
+
+        $archivo = $this->excelSubido([
+            ['OC 1111-1-AG26', '23-12-2026 00:00:00', '770000000011', '(ENT) EFECTUADA (ENTREGADA)', '2026-12-23T18:00:00.000Z', '24-12-2026 09:10:00', 9],
+            ['OC 2222-2-AG26', '23-12-2026 00:00:00', '770000000022', '(ENT) EFECTUADA (ENTREGADA)', '2026-12-23T18:00:00.000Z', '24-12-2026 09:10:00', 9],
+            ['OC 3333-3-AG26', '23-12-2026 00:00:00', '770000000033', '(ENT) EFECTUADA (ENTREGADA)', '2026-12-23T18:00:00.000Z', '24-12-2026 09:10:00', 9],
+        ]);
+
+        $preview = $this->actingAs($this->admin)->post(
+            route('admin.cotizaciones.trazabilidad-correos.previsualizar'),
+            ['archivo' => $archivo],
+        );
+        $preview->assertOk()
+            ->assertSee('MANUAL-1')
+            ->assertSee('Ya cargado; solo se completa: estado, fecha entrega.')
+            ->assertSee('Ya cargado; no se modifica.');
+
+        preg_match('/name="previewToken" value="([^"]+)"/', $preview->getContent(), $tokenMatch);
+
+        $this->actingAs($this->admin)->post(
+            route('admin.cotizaciones.trazabilidad-correos.confirmar'),
+            ['previewToken' => $tokenMatch[1]],
+        )->assertSessionHas('success', 'Trazabilidad cargada. Se actualizaron 1 cotizaciones. 2 ya estaban cargadas y no se modificaron.');
+
+        $d1 = NotaDespacho::query()->find(18101);
+        $this->assertSame('MANUAL-1', $d1->orden_envio);
+        $this->assertSame('2026-12-10', $d1->fecha_salida?->format('Y-m-d'));
+        $this->assertSame(5, $d1->bultos);
+        $this->assertSame('ENTREGADO', $d1->estado_entrega);
+        $this->assertSame('2026-12-24', $d1->fecha_entrega_real?->format('Y-m-d'));
+
+        $d2 = NotaDespacho::query()->find(18102);
+        $this->assertSame('MANUAL-2', $d2->orden_envio);
+        $this->assertSame('2026-12-12', $d2->fecha_entrega_real?->format('Y-m-d'));
+        $this->assertSame(2, $d2->bultos);
+
+        $d3 = NotaDespacho::query()->find(18103);
+        $this->assertSame('MANUAL-3', $d3->orden_envio);
+        $this->assertSame('DEVOLUCION', $d3->estado_entrega);
+        $this->assertNull($d3->fecha_entrega_real);
     }
 
     /**

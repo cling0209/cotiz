@@ -20,6 +20,14 @@ class CorreosChileTrazabilidadImportService
 
     private const OC_REGEX = '/(\d{3,7}-\d{1,5}-AG\d{2})/i';
 
+    /** Estados que Correos puede hacer avanzar a ENTREGADO; los demás (finales o manuales) no se tocan. */
+    private const ESTADOS_EN_CURSO = [
+        'EN TRANSITO',
+        'EN RETIRO',
+        'EN HUB',
+        'EN HUB DESTINO',
+    ];
+
     /**
      * @return array{filas: int, envios: int, ocs: int, grupos: list<array<string, mixed>>}
      */
@@ -46,12 +54,13 @@ class CorreosChileTrazabilidadImportService
 
     /**
      * @param  list<array<string, mixed>>  $grupos
-     * @return array{actualizadas: int, omitidas: int, no_encontradas: int, ambiguas: int, no_aceptadas: int}
+     * @return array{actualizadas: int, sin_cambios: int, omitidas: int, no_encontradas: int, ambiguas: int, no_aceptadas: int}
      */
     public function aplicar(array $grupos, string $usuario): array
     {
         $stats = [
             'actualizadas' => 0,
+            'sin_cambios' => 0,
             'omitidas' => 0,
             'no_encontradas' => 0,
             'ambiguas' => 0,
@@ -88,8 +97,11 @@ class CorreosChileTrazabilidadImportService
                     continue;
                 }
 
-                $this->guardarDespacho($nota, $grupo, $usuario);
-                $stats['actualizadas']++;
+                if ($this->guardarDespacho($nota, $grupo, $usuario)) {
+                    $stats['actualizadas']++;
+                } else {
+                    $stats['sin_cambios']++;
+                }
             }
         });
 
@@ -301,9 +313,11 @@ class CorreosChileTrazabilidadImportService
             }
 
             $nota = $candidatas[0];
+            $despacho = $nota->despacho;
             $grupo['nronota'] = (int) $nota->nronota;
             $grupo['nota_estado'] = (string) $nota->estado;
-            $grupo['despacho_actual'] = $nota->despacho?->orden_envio;
+            $grupo['despacho_actual'] = $despacho?->orden_envio;
+            $grupo['despacho_actual_estado'] = $despacho?->estado_entrega;
             if (! $nota->estaAceptada()) {
                 $grupo['cruce'] = 'no_aceptada';
                 $grupo['mensaje'] = 'La cotización #'.$nota->nronota.' no está aceptada.';
@@ -311,14 +325,28 @@ class CorreosChileTrazabilidadImportService
             }
 
             $grupo['cruce'] = 'ok';
+            $cambios = $this->cambiosDespacho($despacho, $grupo);
+            $grupo['accion'] = $despacho === null ? 'nuevo' : ($cambios === [] ? 'sin_cambios' : 'completar');
+            $grupo['cambios'] = array_values(array_map(
+                static fn (string $campo): string => self::etiquetaCampo($campo),
+                array_keys($cambios),
+            ));
+
             $avisos = [];
+            if ($grupo['accion'] === 'nuevo') {
+                $avisos[] = 'Despacho nuevo.';
+            } elseif ($grupo['accion'] === 'sin_cambios') {
+                $avisos[] = 'Ya cargado; no se modifica.';
+            } else {
+                $avisos[] = 'Ya cargado; solo se completa: '.implode(', ', $grupo['cambios']).'.';
+            }
             if ($grupo['varios_envios']) {
                 $avisos[] = 'Varios envíos; se usa el más reciente y se guardan todos los tracking.';
             }
             if ($grupo['estado_entrega'] === null) {
                 $avisos[] = 'Estado Correos sin equivalencia; no se cambia el estado de entrega.';
             }
-            $grupo['mensaje'] = $avisos === [] ? 'Lista para actualizar.' : implode(' ', $avisos);
+            $grupo['mensaje'] = implode(' ', $avisos);
         }
         unset($grupo);
 
@@ -355,27 +383,81 @@ class CorreosChileTrazabilidadImportService
     /**
      * @param  array<string, mixed>  $grupo
      */
-    private function guardarDespacho(Nota $nota, array $grupo, string $usuario): void
+    private function guardarDespacho(Nota $nota, array $grupo, string $usuario): bool
     {
-        $despacho = NotaDespacho::query()->firstOrNew(['nronota' => (int) $nota->nronota]);
-        $despacho->orden_envio = ($grupo['orden_envio'] ?? '') !== '' ? (string) $grupo['orden_envio'] : $despacho->orden_envio;
+        $existente = NotaDespacho::query()->find((int) $nota->nronota);
+        $cambios = $this->cambiosDespacho($existente, $grupo);
+        if ($cambios === []) {
+            return false;
+        }
 
-        if (! empty($grupo['fecha_salida'])) {
-            $despacho->fecha_salida = $grupo['fecha_salida'];
-        }
-        if ($grupo['bultos'] !== null && $grupo['bultos'] !== '') {
-            $despacho->bultos = max(0, (int) $grupo['bultos']);
-        }
-        if (! empty($grupo['estado_entrega']) && in_array($grupo['estado_entrega'], NotaDespacho::ESTADOS_ENTREGA, true)) {
-            $despacho->estado_entrega = $grupo['estado_entrega'];
-        }
-        if (! empty($grupo['fecha_entrega_real'])) {
-            $despacho->fecha_entrega_real = $grupo['fecha_entrega_real'];
+        $despacho = $existente ?? new NotaDespacho(['nronota' => (int) $nota->nronota]);
+        foreach ($cambios as $campo => $valor) {
+            $despacho->{$campo} = $valor;
         }
 
         $usuario = trim($usuario);
         $despacho->actualizado_por = $usuario !== '' ? mb_substr($usuario, 0, 50) : $despacho->actualizado_por;
         $despacho->save();
+
+        return true;
+    }
+
+    /**
+     * Campos del Excel que se escriben sin pisar lo ya cargado:
+     * solo se completan vacíos y el estado solo avanza de "en curso" a ENTREGADO.
+     *
+     * @param  array<string, mixed>  $grupo
+     * @return array<string, mixed>
+     */
+    public function cambiosDespacho(?NotaDespacho $actual, array $grupo): array
+    {
+        $cambios = [];
+
+        $tracking = trim((string) ($grupo['orden_envio'] ?? ''));
+        if ($tracking !== '' && trim((string) ($actual?->orden_envio ?? '')) === '') {
+            $cambios['orden_envio'] = $tracking;
+        }
+
+        if (! empty($grupo['fecha_salida']) && $actual?->fecha_salida === null) {
+            $cambios['fecha_salida'] = $grupo['fecha_salida'];
+        }
+
+        $bultos = $grupo['bultos'] ?? null;
+        if ($bultos !== null && $bultos !== '' && (int) $bultos > 0 && (int) ($actual?->bultos ?? 0) <= 0) {
+            $cambios['bultos'] = (int) $bultos;
+        }
+
+        $estadoNuevo = (string) ($grupo['estado_entrega'] ?? '');
+        $estadoActual = trim((string) ($actual?->estado_entrega ?? ''));
+        if ($estadoNuevo !== '' && in_array($estadoNuevo, NotaDespacho::ESTADOS_ENTREGA, true)) {
+            $avanza = $estadoActual === ''
+                || ($estadoNuevo === 'ENTREGADO' && in_array($estadoActual, self::ESTADOS_EN_CURSO, true));
+            if ($avanza && $estadoNuevo !== $estadoActual) {
+                $cambios['estado_entrega'] = $estadoNuevo;
+            }
+        }
+
+        $estadoFinal = $cambios['estado_entrega'] ?? $estadoActual;
+        if (! empty($grupo['fecha_entrega_real'])
+            && $estadoFinal === 'ENTREGADO'
+            && $actual?->fecha_entrega_real === null) {
+            $cambios['fecha_entrega_real'] = $grupo['fecha_entrega_real'];
+        }
+
+        return $cambios;
+    }
+
+    private static function etiquetaCampo(string $campo): string
+    {
+        return match ($campo) {
+            'orden_envio' => 'tracking',
+            'fecha_salida' => 'fecha salida',
+            'bultos' => 'bultos',
+            'estado_entrega' => 'estado',
+            'fecha_entrega_real' => 'fecha entrega',
+            default => $campo,
+        };
     }
 
     /**

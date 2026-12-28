@@ -74,6 +74,9 @@ class CorreosChileTrazabilidadController extends Controller
             );
 
             $mensaje = 'Trazabilidad cargada. Se actualizaron '.$stats['actualizadas'].' cotizaciones.';
+            if ($stats['sin_cambios'] > 0) {
+                $mensaje .= ' '.$stats['sin_cambios'].' ya estaban cargadas y no se modificaron.';
+            }
             $omitidas = [];
             if ($stats['no_encontradas'] > 0) {
                 $omitidas[] = $stats['no_encontradas'].' O/C no encontradas';
