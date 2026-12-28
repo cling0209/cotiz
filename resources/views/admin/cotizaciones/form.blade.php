@@ -28,6 +28,7 @@
     $factorValor = (float) ($nota->factor_precio_venta ?? config('cotiz.factor_precio_venta'));
     $factorMostrado = number_format($factorValor, 2, ',', '');
     $factorInput = old('factor_precio_venta', $factorMostrado);
+    $puedeCambiarFactor = (bool) auth()->user()?->puedeCambiarFactorNota($nota);
     $puedeMarcarSinComision = $puedeMarcarSinComision ?? false;
     $detalleColspan = ($desdeAdjudicadas ? 15 : 16) - ($mostrarSoftland ? 0 : 1) + ($puedeMarcarSinComision ? 1 : 0);
     $totalConIva = (int) $total + (int) round(((int) $total) * 19 / 100);
@@ -422,11 +423,17 @@
                     <span class="d-inline-flex flex-wrap align-items-center column-gap-3 row-gap-2">
                         <span class="text-nowrap"><strong>&Uacute;ltimo factor guardado:</strong> <span id="factor_precio_venta_mostrado">{{ $factorMostrado }}</span></span>
                         <label for="factor_precio_venta" class="mb-0 text-nowrap"><strong>Factor Aumento Precio Venta:</strong></label>
-                        <input type="text" name="factor_precio_venta" id="factor_precio_venta" size="7" maxlength="7" inputmode="decimal" autocomplete="off" title="Hasta 2 decimales (ej.: 1,30)" value="{{ $factorInput }}" @class(['is-invalid' => $errors->has('factor_precio_venta')])>
+                        <input type="text" name="factor_precio_venta" id="factor_precio_venta" size="7" maxlength="7" inputmode="decimal" autocomplete="off" title="{{ $puedeCambiarFactor ? 'Hasta 2 decimales (ej.: 1,30)' : 'Factor según región; solo un administrador puede cambiarlo' }}" value="{{ $factorInput }}" @readonly(! $puedeCambiarFactor) @class(['is-invalid' => $errors->has('factor_precio_venta')])>
                         @error('factor_precio_venta')
                             <span class="text-danger small">{{ $message }}</span>
                         @enderror
-                        <button type="button" class="btn btn-outline-primary btn-sm" id="btnFactorAumentoAceptar">Aplicar Nuevo Factor</button>
+                        @if($puedeCambiarFactor)
+                            <button type="button" class="btn btn-outline-primary btn-sm" id="btnFactorAumentoAceptar">Aplicar Nuevo Factor</button>
+                        @else
+                            <span class="small text-muted" id="factor-por-region-aviso">
+                                Factor seg&uacute;n regi&oacute;n ({{ $nota->nombre_region ?: 'Región '.$nota->region }}); solo un administrador puede cambiarlo.
+                            </span>
+                        @endif
                     </span>
                 </div>
             @else

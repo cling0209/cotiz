@@ -290,6 +290,12 @@ class Nota extends Model
         return $this->es_compra_agil === false;
     }
 
+    /** La región viene de Mercado Público y fija el factor (RM / otras regiones). */
+    public function tieneFactorPorRegion(): bool
+    {
+        return (int) ($this->region ?? 0) > 0;
+    }
+
     public static function siguienteNotaSoftland(): int
     {
         $max = (int) static::query()->where('nota_softland', '>', 0)->max('nota_softland');

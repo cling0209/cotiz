@@ -37,9 +37,13 @@
             <div class="card-body py-2">
                 <div class="d-flex flex-wrap align-items-center gap-3">
                     <span><strong>Último factor guardado:</strong> <span id="factor_precio_venta_mostrado">{{ $factorMostrado }}</span></span>
+                    @if(auth()->user()?->puedeCambiarFactorNota($nota))
                     <label for="porcentaje" class="mb-0">Factor aumento precio venta:</label>
                     <input type="text" id="porcentaje" class="form-control form-control-sm" style="width:5rem" maxlength="5" placeholder="1,22" value="{{ $factorInput }}">
                     <button type="button" id="btnAceptarPorcentaje" class="btn btn-sm btn-secondary">Aplicar nuevo factor</button>
+                    @else
+                    <span class="small text-muted">Factor seg&uacute;n regi&oacute;n; solo un administrador puede cambiarlo.</span>
+                    @endif
                     <span id="porcentajeError" class="text-danger small" style="display:none">Formato requerido (ej: 1,22)</span>
                     <span id="factorAplicadoOk" class="text-success small fw-semibold" style="display:none" role="status"></span>
                 </div>

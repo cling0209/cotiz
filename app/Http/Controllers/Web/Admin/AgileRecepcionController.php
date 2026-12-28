@@ -133,6 +133,10 @@ class AgileRecepcionController extends Controller
             abort(403);
         }
 
+        if (! $request->user()->puedeCambiarFactorNota($nota)) {
+            return response()->json(['error' => CotizacionController::MENSAJE_FACTOR_POR_REGION], 403);
+        }
+
         $factor = $this->notaService->parseFactorPrecioVenta($request->input('factor_precio_venta'));
         if ($factor === null) {
             return response()->json(['error' => 'Factor inválido'], 422);
@@ -171,6 +175,9 @@ class AgileRecepcionController extends Controller
             'prod_descripcion_agile' => ['nullable', 'string', 'max:500'],
             'factor_precio_venta' => ['nullable', 'string'],
         ]);
+        if (! $request->user()->puedeCambiarFactorNota($nota)) {
+            unset($validated['factor_precio_venta']);
+        }
 
         try {
             $linea = $this->agileService->actualizarPrecioLinea(

@@ -116,6 +116,20 @@ class User extends Authenticatable
             && in_array($this->perfil, [self::PERFIL_SUPERADMIN, self::PERFIL_ADMIN_CLIENTE], true);
     }
 
+    /**
+     * Cambiar el factor de precio venta de una nota.
+     * Con región (factor fijado por zona) solo superadmin y admin cliente; sin región, cualquiera.
+     */
+    public function puedeCambiarFactorNota(Nota $nota): bool
+    {
+        if (! $nota->tieneFactorPorRegion()) {
+            return true;
+        }
+
+        return $this->isSuperAdmin()
+            || $this->perfil === self::PERFIL_ADMIN_CLIENTE;
+    }
+
     /** Marcar líneas «sin comisión» en cotización ganada/aceptada. */
     public function canMarcarLineaSinComision(): bool
     {

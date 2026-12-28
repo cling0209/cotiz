@@ -33,6 +33,8 @@ use Throwable;
 
 class CotizacionController extends Controller
 {
+    public const MENSAJE_FACTOR_POR_REGION = 'El factor de esta nota lo define la región; solo un administrador puede cambiarlo.';
+
     private bool $visitaOportunidadRegistrada = false;
 
     public function __construct(
@@ -458,6 +460,12 @@ class CotizacionController extends Controller
             }
             $nronota = (int) $nota->nronota;
 
+            if (! $request->user()->puedeCambiarFactorNota($nota)) {
+                return back()->withInput()->withErrors([
+                    'factor_precio_venta' => self::MENSAJE_FACTOR_POR_REGION,
+                ]);
+            }
+
             $factor = $this->notaService->parseFactorPrecioVenta($request->input('factor_precio_venta'));
 
             if ($factor === null) {
@@ -550,6 +558,7 @@ class CotizacionController extends Controller
 
         $datos = $this->filtrarObservacionEjecutivoSegunPermiso($request, $nota, $datos);
         $datos = $this->filtrarOcompraYFechaEnvioOcSegunPermiso($request, $nota, $datos);
+        $datos = $this->filtrarFactorYRegionSegunPermiso($request, $nota, $datos);
 
         try {
             $this->notaService->modificarCabecera($nota, $datos, $request->user()->username);
@@ -634,6 +643,7 @@ class CotizacionController extends Controller
 
         $datos = $this->filtrarObservacionEjecutivoSegunPermiso($request, $nota, $datos);
         $datos = $this->filtrarOcompraYFechaEnvioOcSegunPermiso($request, $nota, $datos);
+        $datos = $this->filtrarFactorYRegionSegunPermiso($request, $nota, $datos);
 
         try {
             $this->notaService->modificarCabecera($nota, $datos, $request->user()->username);
@@ -721,6 +731,10 @@ class CotizacionController extends Controller
             return $this->respuestaNotaNoExiste($nronota);
         }
 
+        if (! $request->user()->puedeCambiarFactorNota($nota)) {
+            return response()->json(['error' => self::MENSAJE_FACTOR_POR_REGION], 403);
+        }
+
         $factor = $this->notaService->parseFactorPrecioVenta($request->input('factor_precio_venta'));
         if ($factor === null) {
             return response()->json([
@@ -797,6 +811,9 @@ class CotizacionController extends Controller
                     'factor_precio_venta' => 'El factor debe ser un número positivo con hasta 2 decimales (ej.: 1,30).',
                 ]);
             }
+        }
+        if (! $request->user()->puedeCambiarFactorNota($nota)) {
+            $factorOverride = null;
         }
 
         $prodValor = $this->detalleService->precioVentaSegunFactor(
@@ -1660,6 +1677,9 @@ class CotizacionController extends Controller
                 ], 422);
             }
         }
+        if (! $request->user()->puedeCambiarFactorNota($nota)) {
+            $factorOverride = null;
+        }
 
         try {
             $resultado = $this->detalleService->vincularLineaAgile(
@@ -1979,6 +1999,24 @@ class CotizacionController extends Controller
         }
 
         unset($datos['ocompra'], $datos['fecha_envio_oc']);
+
+        return $datos;
+    }
+
+    /**
+     * Nota con región: el factor lo fija la zona y solo superadmin / admin cliente lo cambian.
+     * Tampoco se deja cambiar la región, para no desbloquear el factor.
+     *
+     * @param  array<string, mixed>  $datos
+     * @return array<string, mixed>
+     */
+    private function filtrarFactorYRegionSegunPermiso(Request $request, Nota $nota, array $datos): array
+    {
+        if ($request->user()->puedeCambiarFactorNota($nota)) {
+            return $datos;
+        }
+
+        unset($datos['factor_precio_venta'], $datos['region']);
 
         return $datos;
     }
