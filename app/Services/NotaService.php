@@ -375,9 +375,13 @@ class NotaService
         }
         if (array_key_exists('region', $datos)) {
             $region = $datos['region'];
-            $payload['region'] = ($region !== null && $region !== '' && is_numeric($region))
+            $regionNueva = ($region !== null && $region !== '' && is_numeric($region) && (int) $region > 0)
                 ? (int) $region
                 : null;
+            // La región viene de Mercado Público; un formulario con el campo vacío no la borra.
+            if ($regionNueva !== null || ! $nota->tieneFactorPorRegion()) {
+                $payload['region'] = $regionNueva;
+            }
         }
         if (array_key_exists('nombre_region', $datos)) {
             $payload['nombre_region'] = mb_substr(trim((string) $datos['nombre_region']), 0, 100) ?: null;

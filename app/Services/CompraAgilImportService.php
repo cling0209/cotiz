@@ -445,17 +445,15 @@ class CompraAgilImportService
     {
         $cabecera = is_array($datos['cabecera'] ?? null) ? $datos['cabecera'] : [];
         $codigo = strtoupper(trim((string) ($cabecera['codigo_cotizacion'] ?? '')));
-        if ($codigo === '') {
-            return $datos;
-        }
-
-        $opp = OportunidadEncontrada::query()
-            ->where('codigo', $codigo)
-            ->orderByDesc('fecha_busqueda')
-            ->orderByDesc('id')
-            ->first();
+        $opp = $codigo !== '' ? $this->oportunidadPorCodigo($codigo) : null;
 
         if (! $opp) {
+            if (empty($cabecera['region'])
+                && ($deducida = CompraAgilRegionScope::codigoDesdeNombre($cabecera['nombre_region'] ?? null)) !== null) {
+                $cabecera['region'] = $deducida;
+                $datos['cabecera'] = $cabecera;
+            }
+
             return $datos;
         }
 
@@ -471,6 +469,10 @@ class CompraAgilImportService
         if (trim((string) ($cabecera['direccion_entrega'] ?? '')) === '' && trim((string) ($opp->direccion ?? '')) !== '') {
             $cabecera['direccion_entrega'] = (string) $opp->direccion;
         }
+        if (empty($cabecera['region'])
+            && ($deducida = CompraAgilRegionScope::codigoDesdeNombre($cabecera['nombre_region'] ?? null)) !== null) {
+            $cabecera['region'] = $deducida;
+        }
         if (trim((string) ($cabecera['nombre_region'] ?? '')) === '' && ! empty($cabecera['region'])) {
             $cabecera['nombre_region'] = CompraAgilRegionScope::nombreRegion((int) $cabecera['region']);
         }
@@ -478,6 +480,78 @@ class CompraAgilImportService
         $datos['cabecera'] = $cabecera;
 
         return $datos;
+    }
+
+    /**
+     * Datos de cabecera de nota a partir de la oportunidad guardada (Ir a cotizar):
+     * organismo, RUT, nombre, geo y, si hay región, factor y días hábiles de esa zona.
+     *
+     * @return array<string, mixed> solo claves con valor
+     */
+    public function datosNotaDesdeOportunidad(string $codigo): array
+    {
+        $codigo = strtoupper(trim($codigo));
+        $opp = $codigo !== '' ? $this->oportunidadPorCodigo($codigo) : null;
+        if (! $opp) {
+            return [];
+        }
+
+        $cabPreview = is_array($opp->vinculo_preview_json['cabecera'] ?? null)
+            ? $opp->vinculo_preview_json['cabecera']
+            : [];
+        $texto = static function (mixed ...$candidatos): string {
+            foreach ($candidatos as $valor) {
+                $t = trim((string) ($valor ?? ''));
+                if ($t !== '') {
+                    return $t;
+                }
+            }
+
+            return '';
+        };
+
+        $nombreRegion = $texto($opp->nombre_region, $cabPreview['nombre_region'] ?? null);
+        $region = (int) ($opp->region ?? 0);
+        if ($region <= 0 && is_numeric($cabPreview['region'] ?? null)) {
+            $region = (int) $cabPreview['region'];
+        }
+        if ($region <= 0) {
+            $region = (int) (CompraAgilRegionScope::codigoDesdeNombre($nombreRegion) ?? 0);
+        }
+
+        $datos = array_filter([
+            'empresa' => mb_substr($texto($opp->organismo, $cabPreview['empresa'] ?? null), 0, 100),
+            'rutempresa' => mb_substr($texto($opp->rut_organismo, $cabPreview['rutempresa'] ?? null), 0, 10),
+            'descripcion' => mb_substr($texto($opp->nombre, $cabPreview['nombre'] ?? null), 0, 500),
+            'comuna' => mb_substr($texto($opp->comuna, $cabPreview['comuna'] ?? null), 0, 120),
+            'direccion_entrega' => mb_substr($texto($opp->direccion, $cabPreview['direccion_entrega'] ?? null), 0, 255),
+        ], static fn (string $v): bool => $v !== '');
+
+        if ($region > 0) {
+            $datos['region'] = $region;
+            $datos['nombre_region'] = mb_substr(
+                $nombreRegion !== '' ? $nombreRegion : CompraAgilRegionScope::nombreRegion($region),
+                0,
+                100,
+            );
+            if (($factor = CompraAgilRegionScope::factorPrecioVentaPorRegion($region)) !== null) {
+                $datos['factor_precio_venta'] = $factor;
+            }
+            if (($dias = CompraAgilRegionScope::diasHabilesPorRegion($region)) !== null) {
+                $datos['diashabiles'] = $dias;
+            }
+        }
+
+        return $datos;
+    }
+
+    private function oportunidadPorCodigo(string $codigo): ?OportunidadEncontrada
+    {
+        return OportunidadEncontrada::query()
+            ->where('codigo', $codigo)
+            ->orderByDesc('fecha_busqueda')
+            ->orderByDesc('id')
+            ->first();
     }
 
     /**

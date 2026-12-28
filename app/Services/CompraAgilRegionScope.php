@@ -118,6 +118,48 @@ class CompraAgilRegionScope
         return self::NOMBRES_REGION[$codigo] ?? 'Región '.$codigo;
     }
 
+    /**
+     * Código de región a partir del nombre (ej. «Región Metropolitana de Santiago», «Valparaíso», «RM»).
+     */
+    public static function codigoDesdeNombre(?string $nombre): ?int
+    {
+        $norm = self::normalizarTexto((string) $nombre);
+        if ($norm === '') {
+            return null;
+        }
+        if ($norm === 'rm' || str_contains($norm, 'metropolitana') || str_contains($norm, 'santiago')) {
+            return self::REGION_METROPOLITANA;
+        }
+
+        static $claves = [
+            'arica' => 15,
+            'parinacota' => 15,
+            'tarapaca' => 1,
+            'antofagasta' => 2,
+            'atacama' => 3,
+            'coquimbo' => 4,
+            'valparaiso' => 5,
+            'higgins' => 6,
+            'libertador' => 6,
+            'maule' => 7,
+            'nuble' => 16,
+            'biobio' => 8,
+            'bio bio' => 8,
+            'araucania' => 9,
+            'los rios' => 14,
+            'los lagos' => 10,
+            'aysen' => 11,
+            'magallanes' => 12,
+        ];
+        foreach ($claves as $clave => $codigo) {
+            if (str_contains($norm, $clave)) {
+                return $codigo;
+            }
+        }
+
+        return null;
+    }
+
     public static function esMetropolitana(?int $region): bool
     {
         return $region !== null && (int) $region === self::REGION_METROPOLITANA;
@@ -208,17 +250,22 @@ class CompraAgilRegionScope
         return $incluidas !== [] && ! in_array($region, $incluidas, true);
     }
 
+    private static function normalizarTexto(string $texto): string
+    {
+        $norm = mb_strtolower(trim($texto), 'UTF-8');
+
+        // Quitar tildes simples para matching robusto.
+        return strtr($norm, [
+            'á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ñ' => 'n',
+        ]);
+    }
+
     private static function comunaExcluida(string $comuna): bool
     {
-        $norm = mb_strtolower(trim($comuna), 'UTF-8');
+        $norm = self::normalizarTexto($comuna);
         if ($norm === '') {
             return false;
         }
-
-        // Quitar tildes simples para matching robusto.
-        $norm = strtr($norm, [
-            'á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ñ' => 'n',
-        ]);
 
         foreach (self::COMUNAS_EXCLUIDAS_CONTIENEN as $patron) {
             if (str_contains($norm, $patron)) {

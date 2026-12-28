@@ -152,6 +152,7 @@ class CotizacionController extends Controller
         }
 
         $this->registrarVisitaOportunidadSiCorresponde($request, $codigoImportar);
+        $this->precargarDatosOportunidad($nota, $codigoImportar);
 
         CotizacionListadoRetorno::syncSession($request);
 
@@ -559,6 +560,8 @@ class CotizacionController extends Controller
         $datos = $this->filtrarObservacionEjecutivoSegunPermiso($request, $nota, $datos);
         $datos = $this->filtrarOcompraYFechaEnvioOcSegunPermiso($request, $nota, $datos);
         $datos = $this->filtrarFactorYRegionSegunPermiso($request, $nota, $datos);
+        $teniaRegion = $nota->tieneFactorPorRegion();
+        $datos = $this->completarDatosDesdeOportunidad($nota, $datos);
 
         try {
             $this->notaService->modificarCabecera($nota, $datos, $request->user()->username);
@@ -572,6 +575,7 @@ class CotizacionController extends Controller
         if ($lineas !== []) {
             $this->detalleService->guardarLineas($nota->fresh(), $lineas, $request->user()->username);
         }
+        $this->aplicarFactorSiRecibioRegion($nota, $teniaRegion, $request->user()->username);
 
         $mensaje = $recienCreada
             ? 'Cotización #'.$nronota.' creada y guardada.'
@@ -644,10 +648,13 @@ class CotizacionController extends Controller
         $datos = $this->filtrarObservacionEjecutivoSegunPermiso($request, $nota, $datos);
         $datos = $this->filtrarOcompraYFechaEnvioOcSegunPermiso($request, $nota, $datos);
         $datos = $this->filtrarFactorYRegionSegunPermiso($request, $nota, $datos);
+        $teniaRegion = $nota->tieneFactorPorRegion();
+        $datos = $this->completarDatosDesdeOportunidad($nota, $datos);
 
         try {
             $this->notaService->modificarCabecera($nota, $datos, $request->user()->username);
             $this->notaService->guardarDespachoSiPresente($nota->fresh(), $datos, $request->user()->username);
+            $this->aplicarFactorSiRecibioRegion($nota, $teniaRegion, $request->user()->username);
         } catch (RuntimeException $e) {
             return response()->json([
                 'error' => $e->getMessage(),
@@ -2019,6 +2026,92 @@ class CotizacionController extends Controller
         unset($datos['factor_precio_venta'], $datos['region']);
 
         return $datos;
+    }
+
+    /** Campos que la oportunidad fija siempre (no son edición manual del usuario). */
+    private const CAMPOS_REGION_OPORTUNIDAD = ['region', 'nombre_region', 'factor_precio_venta', 'diashabiles'];
+
+    /**
+     * «Ir a cotizar»: muestra en pantalla los datos de la oportunidad (organismo, geo, factor por región).
+     */
+    private function precargarDatosOportunidad(Nota $nota, string $codigo): void
+    {
+        if ($codigo === '' || $nota->esCotizacionInterna() || $nota->tieneFactorPorRegion()) {
+            return;
+        }
+
+        foreach ($this->compraAgilImport->datosNotaDesdeOportunidad($codigo) as $campo => $valor) {
+            if (in_array($campo, self::CAMPOS_REGION_OPORTUNIDAD, true)
+                || $this->campoNotaSinDato($campo, $nota->{$campo} ?? null)) {
+                $nota->setAttribute($campo, $valor);
+            }
+        }
+    }
+
+    /** Vacío o texto por defecto del borrador («Nueva cotización», «Cotización 123»). */
+    private function campoNotaSinDato(string $campo, mixed $valor): bool
+    {
+        $texto = trim((string) ($valor ?? ''));
+        if ($texto === '') {
+            return true;
+        }
+
+        return $campo === 'descripcion' && preg_match('/^(Nueva cotizaci[oó]n|Cotizaci[oó]n \d+)$/u', $texto) === 1;
+    }
+
+    /**
+     * Al grabar una nota sin región: completa desde la oportunidad del código y, si hay región,
+     * fija el factor y los días hábiles de esa zona. La región nunca se toma del formulario.
+     *
+     * @param  array<string, mixed>  $datos
+     * @return array<string, mixed>
+     */
+    private function completarDatosDesdeOportunidad(Nota $nota, array $datos): array
+    {
+        if ($nota->esCotizacionInterna() || $nota->tieneFactorPorRegion()) {
+            return $datos;
+        }
+
+        unset($datos['region']);
+        $codigo = strtoupper(trim((string) ($datos['encargado'] ?? $nota->encargado)));
+        $opp = $this->compraAgilImport->datosNotaDesdeOportunidad($codigo);
+
+        foreach ($opp as $campo => $valor) {
+            if (in_array($campo, self::CAMPOS_REGION_OPORTUNIDAD, true)) {
+                continue;
+            }
+            $enFormulario = array_key_exists($campo, $datos) ? $datos[$campo] : ($nota->{$campo} ?? null);
+            if ($this->campoNotaSinDato($campo, $enFormulario)) {
+                $datos[$campo] = $valor;
+            }
+        }
+
+        if (! empty($opp['region'])) {
+            foreach (self::CAMPOS_REGION_OPORTUNIDAD as $campo) {
+                if (array_key_exists($campo, $opp)) {
+                    $datos[$campo] = $opp[$campo];
+                }
+            }
+        }
+
+        return $datos;
+    }
+
+    /** Si la nota acaba de recibir región, recalcula los precios con el factor de esa zona. */
+    private function aplicarFactorSiRecibioRegion(Nota $nota, bool $teniaRegion, string $usuario): void
+    {
+        if ($teniaRegion) {
+            return;
+        }
+
+        $fresh = $nota->fresh();
+        if ($fresh && $fresh->tieneFactorPorRegion()) {
+            $this->detalleService->aplicarFactorPrecioVenta(
+                $fresh,
+                (float) $fresh->factor_precio_venta,
+                $usuario,
+            );
+        }
     }
 
     private function gestionarLockAnalisisMateriales(
