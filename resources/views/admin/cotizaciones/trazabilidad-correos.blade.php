@@ -53,6 +53,8 @@
             <li>Las filas repetidas del mismo n&uacute;mero de env&iacute;o se unifican.</li>
             <li>Si una O/C tiene varios env&iacute;os, se usa el m&aacute;s reciente y se guardan todos los tracking.</li>
             <li>Si Correos no trae fecha de entrega, en env&iacute;os entregados se usa <strong>Fecha llegada</strong>.</li>
+            <li>La <strong>comuna</strong> de la nota se completa con <strong>Comuna destino</strong> solo si en la cotizaci&oacute;n est&aacute; vac&iacute;a.</li>
+            <li>Si <strong>Observaciones</strong> trae factura o gu&iacute;a y la nota no tiene <strong>Factura / gu&iacute;a</strong>, se completa ese dato.</li>
             <li>Solo se actualizan cotizaciones <strong>aceptadas</strong> de este sitio. Primero previsualice y luego confirme.</li>
             <li><strong>No se pisan despachos ya cargados:</strong> solo se completan los datos vac&iacute;os y el estado solo pasa de <em>en tr&aacute;nsito</em> a <strong>ENTREGADO</strong>. Puede subir el reporte de 15 d&iacute;as todas las veces que quiera.</li>
         </ul>
@@ -104,6 +106,8 @@
                                 <th>Salida</th>
                                 <th>Entrega</th>
                                 <th>Bultos</th>
+                                <th>Factura / gu&iacute;a</th>
+                                <th>Comuna</th>
                                 <th>Cruce</th>
                             </tr>
                         </thead>
@@ -141,6 +145,18 @@
                                     <td class="text-nowrap">{{ !empty($grupo['fecha_salida']) ? \Illuminate\Support\Carbon::parse($grupo['fecha_salida'])->format('d/m/Y') : '—' }}</td>
                                     <td class="text-nowrap">{{ !empty($grupo['fecha_entrega_real']) ? \Illuminate\Support\Carbon::parse($grupo['fecha_entrega_real'])->format('d/m/Y') : '—' }}</td>
                                     <td>{{ $grupo['bultos'] ?? '—' }}</td>
+                                    <td class="small">
+                                        {{ !empty($grupo['factura_guia']) ? $grupo['factura_guia'] : '—' }}
+                                        @if(!empty($grupo['factura_guia_actual']))
+                                            <br><span class="text-muted">Nota: {{ $grupo['factura_guia_actual'] }}</span>
+                                        @endif
+                                    </td>
+                                    <td class="small">
+                                        {{ !empty($grupo['comuna']) ? $grupo['comuna'] : '—' }}
+                                        @if(!empty($grupo['comuna_actual']))
+                                            <br><span class="text-muted">Nota: {{ $grupo['comuna_actual'] }}</span>
+                                        @endif
+                                    </td>
                                     <td class="small">{{ $grupo['mensaje'] ?? '' }}</td>
                                 </tr>
                             @endforeach

@@ -216,8 +216,184 @@ class CorreosChileTrazabilidadTest extends TestCase
         $this->assertNull($d3->fecha_entrega_real);
     }
 
+    public function test_completa_comuna_vacia_desde_comuna_destino_y_no_pisa_la_existente(): void
+    {
+        Nota::query()->create([
+            'nronota' => 18201,
+            'descripcion' => 'Nota sin comuna',
+            'fecha' => now()->toDateString(),
+            'usuario' => 'admintraz',
+            'empresa' => 'MUNICIPALIDAD DE VALLENAR',
+            'encargado' => '18201-1-COT26',
+            'enviadoapi' => 0,
+            'estado' => 'aceptada',
+            'ocompra' => '1820-1-AG26',
+            'comuna' => '',
+            'factor_precio_venta' => 1.22,
+        ]);
+        Nota::query()->create([
+            'nronota' => 18202,
+            'descripcion' => 'Nota con comuna',
+            'fecha' => now()->toDateString(),
+            'usuario' => 'admintraz',
+            'empresa' => 'MUNICIPALIDAD DE FUTRONO',
+            'encargado' => '18202-1-COT26',
+            'enviadoapi' => 0,
+            'estado' => 'aceptada',
+            'ocompra' => '1820-2-AG26',
+            'comuna' => 'FUTRONO',
+            'factor_precio_venta' => 1.22,
+        ]);
+        NotaDespacho::query()->create([
+            'nronota' => 18202,
+            'orden_envio' => 'MANUAL-COMUNA',
+            'fecha_salida' => '2026-12-11',
+            'bultos' => 2,
+            'estado_entrega' => 'ENTREGADO',
+            'fecha_entrega_real' => '2026-12-12',
+        ]);
+        Nota::query()->create([
+            'nronota' => 18203,
+            'descripcion' => 'Nota despacho cargado sin comuna',
+            'fecha' => now()->toDateString(),
+            'usuario' => 'admintraz',
+            'empresa' => 'MUNICIPALIDAD DE CASTRO',
+            'encargado' => '18203-1-COT26',
+            'enviadoapi' => 0,
+            'estado' => 'aceptada',
+            'ocompra' => '1820-3-AG26',
+            'comuna' => '',
+            'factor_precio_venta' => 1.22,
+        ]);
+        NotaDespacho::query()->create([
+            'nronota' => 18203,
+            'orden_envio' => 'MANUAL-SIN-COMUNA',
+            'fecha_salida' => '2026-12-11',
+            'bultos' => 3,
+            'estado_entrega' => 'ENTREGADO',
+            'fecha_entrega_real' => '2026-12-12',
+        ]);
+
+        $archivo = $this->excelSubido([
+            ['OC 1820-1-AG26', '23-12-2026 00:00:00', '770000000201', '(ENT) EFECTUADA (ENTREGADA)', '2026-12-23T18:00:00.000Z', '24-12-2026 09:10:00', 4, 'VALLENAR'],
+            ['OC 1820-2-AG26', '23-12-2026 00:00:00', '770000000202', '(ENT) EFECTUADA (ENTREGADA)', '2026-12-23T18:00:00.000Z', '24-12-2026 09:10:00', 4, 'VALDIVIA'],
+            ['OC 1820-3-AG26', '23-12-2026 00:00:00', '770000000203', '(ENT) EFECTUADA (ENTREGADA)', '2026-12-23T18:00:00.000Z', '24-12-2026 09:10:00', 4, 'CASTRO'],
+        ]);
+
+        $preview = $this->actingAs($this->admin)->post(
+            route('admin.cotizaciones.trazabilidad-correos.previsualizar'),
+            ['archivo' => $archivo],
+        );
+        $preview->assertOk()
+            ->assertSee('VALLENAR')
+            ->assertSee('CASTRO')
+            ->assertSee('Despacho nuevo.')
+            ->assertSee('Ya cargado; solo se completa: comuna.')
+            ->assertSee('Ya cargado; no se modifica.')
+            ->assertSee('Nota: FUTRONO');
+
+        preg_match('/name="previewToken" value="([^"]+)"/', $preview->getContent(), $tokenMatch);
+
+        $this->actingAs($this->admin)->post(
+            route('admin.cotizaciones.trazabilidad-correos.confirmar'),
+            ['previewToken' => $tokenMatch[1]],
+        )->assertRedirect(route('admin.cotizaciones.trazabilidad-correos.index'));
+
+        $this->assertSame('VALLENAR', Nota::query()->find(18201)?->comuna);
+        $this->assertSame('FUTRONO', Nota::query()->find(18202)?->comuna);
+        $this->assertSame('CASTRO', Nota::query()->find(18203)?->comuna);
+        $this->assertSame('MANUAL-COMUNA', NotaDespacho::query()->find(18202)?->orden_envio);
+        $this->assertSame('MANUAL-SIN-COMUNA', NotaDespacho::query()->find(18203)?->orden_envio);
+    }
+
+    public function test_completa_factura_guia_desde_observaciones_si_la_nota_no_la_tiene(): void
+    {
+        Nota::query()->create([
+            'nronota' => 18301,
+            'descripcion' => 'Nota sin factura',
+            'fecha' => now()->toDateString(),
+            'usuario' => 'admintraz',
+            'empresa' => 'MUNICIPALIDAD',
+            'encargado' => '18301-1-COT26',
+            'enviadoapi' => 0,
+            'estado' => 'aceptada',
+            'ocompra' => '1830-1-AG26',
+            'factor_precio_venta' => 1.22,
+        ]);
+        Nota::query()->create([
+            'nronota' => 18302,
+            'descripcion' => 'Nota con factura',
+            'fecha' => now()->toDateString(),
+            'usuario' => 'admintraz',
+            'empresa' => 'MUNICIPALIDAD',
+            'encargado' => '18302-1-COT26',
+            'enviadoapi' => 0,
+            'estado' => 'aceptada',
+            'ocompra' => '1830-2-AG26',
+            'factor_precio_venta' => 1.22,
+        ]);
+        NotaDespacho::query()->create([
+            'nronota' => 18302,
+            'orden_envio' => 'MANUAL-FA',
+            'factura_guia' => 'G-999',
+            'fecha_salida' => '2026-12-11',
+            'bultos' => 2,
+            'estado_entrega' => 'ENTREGADO',
+            'fecha_entrega_real' => '2026-12-12',
+        ]);
+        Nota::query()->create([
+            'nronota' => 18303,
+            'descripcion' => 'Nota despacho sin factura',
+            'fecha' => now()->toDateString(),
+            'usuario' => 'admintraz',
+            'empresa' => 'MUNICIPALIDAD',
+            'encargado' => '18303-1-COT26',
+            'enviadoapi' => 0,
+            'estado' => 'aceptada',
+            'ocompra' => '1830-3-AG26',
+            'factor_precio_venta' => 1.22,
+        ]);
+        NotaDespacho::query()->create([
+            'nronota' => 18303,
+            'orden_envio' => 'MANUAL-SIN-FA',
+            'fecha_salida' => '2026-12-11',
+            'bultos' => 3,
+            'estado_entrega' => 'ENTREGADO',
+            'fecha_entrega_real' => '2026-12-12',
+        ]);
+
+        $archivo = $this->excelSubido([
+            ['OC 1830-1-AG26', '23-12-2026 00:00:00', '770000000301', '(ENT) EFECTUADA (ENTREGADA)', '2026-12-23T18:00:00.000Z', '24-12-2026 09:10:00', 4, '', 'G-1125'],
+            ['OC 1830-2-AG26', '23-12-2026 00:00:00', '770000000302', '(ENT) EFECTUADA (ENTREGADA)', '2026-12-23T18:00:00.000Z', '24-12-2026 09:10:00', 4, '', 'G-1125'],
+            ['OC 1830-3-AG26', '23-12-2026 00:00:00', '770000000303', '(ENT) EFECTUADA (ENTREGADA)', '2026-12-23T18:00:00.000Z', '24-12-2026 09:10:00', 4, '', 'Guía G-7788'],
+        ]);
+
+        $preview = $this->actingAs($this->admin)->post(
+            route('admin.cotizaciones.trazabilidad-correos.previsualizar'),
+            ['archivo' => $archivo],
+        );
+        $preview->assertOk()
+            ->assertSee('G-1125')
+            ->assertSee('G-7788')
+            ->assertSee('Ya cargado; solo se completa: factura/guia.')
+            ->assertSee('Ya cargado; no se modifica.')
+            ->assertSee('Nota: G-999');
+
+        preg_match('/name="previewToken" value="([^"]+)"/', $preview->getContent(), $tokenMatch);
+
+        $this->actingAs($this->admin)->post(
+            route('admin.cotizaciones.trazabilidad-correos.confirmar'),
+            ['previewToken' => $tokenMatch[1]],
+        )->assertRedirect(route('admin.cotizaciones.trazabilidad-correos.index'));
+
+        $this->assertSame('G-1125', NotaDespacho::query()->find(18301)?->factura_guia);
+        $this->assertSame('G-999', NotaDespacho::query()->find(18302)?->factura_guia);
+        $this->assertSame('G-7788', NotaDespacho::query()->find(18303)?->factura_guia);
+        $this->assertSame('MANUAL-FA', NotaDespacho::query()->find(18302)?->orden_envio);
+    }
+
     /**
-     * @param  list<array{0: string, 1: string, 2: string, 3: string, 4: string, 5: string, 6: int}>  $filas
+     * @param  list<array{0: string, 1: string, 2: string, 3: string, 4: string, 5: string, 6: int, 7?: string, 8?: string}>  $filas
      */
     private function excelSubido(array $filas): UploadedFile
     {
@@ -234,9 +410,9 @@ class CorreosChileTrazabilidadTest extends TestCase
         $row = 2;
         foreach ($filas as $fila) {
             $sheet->fromArray([
-                $fila[0], $fila[1], $fila[2], $fila[3], '-',
+                $fila[0], $fila[1], $fila[2], $fila[3], $fila[8] ?? '-',
                 $fila[4], $fila[5], '', '', 'COMERCIALIZADORA ROMULO LTDA',
-                '', '', 'LAMPA', '', '', '', '', '', $fila[6],
+                '', '', 'LAMPA', '', '', '', $fila[7] ?? '', '', $fila[6],
             ], null, 'A'.$row);
             $row++;
         }

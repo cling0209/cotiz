@@ -30,14 +30,28 @@ class CorreosChileTrazabilidadImportServiceTest extends TestCase
         $this->assertNull($svc->estadoCotiz('(INC) INCOMPLETA'));
     }
 
+    public function test_extrae_factura_guia_desde_observaciones(): void
+    {
+        $svc = new CorreosChileTrazabilidadImportService;
+
+        $this->assertSame('', $svc->extraerFacturaGuia('-'));
+        $this->assertSame('', $svc->extraerFacturaGuia(''));
+        $this->assertSame('', $svc->extraerFacturaGuia('Entregar en bodega'));
+        $this->assertSame('G-1125', $svc->extraerFacturaGuia('G-1125'));
+        $this->assertSame('G-1125', $svc->extraerFacturaGuia('Guía G-1125'));
+        $this->assertSame('12441', $svc->extraerFacturaGuia('12441'));
+        $this->assertSame('FA 4455', $svc->extraerFacturaGuia('Factura FA 4455'));
+        $this->assertSame('G-953-F:13512', $svc->extraerFacturaGuia('G-953-F:13512'));
+    }
+
     public function test_agrupa_filas_duplicadas_y_varios_envios(): void
     {
         $svc = new CorreosChileTrazabilidadImportService;
         $path = $this->crearExcel([
-            ['OC 1126922-2105-AG26', '21-12-2026 00:00:00', '770003998084', '(ENT) EFECTUADA (ENTREGADA)', '2026-12-21T21:01:46.000Z', '22-12-2026 09:44:00', '', 16],
-            ['OC 1126922-2105-AG26', '21-12-2026 00:00:00', '770003998084', '(ENT) EFECTUADA (ENTREGADA)', '2026-12-21T21:01:46.000Z', '22-12-2026 09:44:00', '', 16],
-            ['OC 2926-282-AG26', '11-12-2026 00:00:00', '770003723722', '(WEB) WEB MANUAL', '', '', '', 10],
-            ['OC 2926-282-AG26', '14-12-2026 00:00:00', '770003726611', '(ENT) EFECTUADA (ENTREGADA)', '2026-12-14T22:19:51.000Z', '15-12-2026 10:53:41', '', 10],
+            ['OC 1126922-2105-AG26', '21-12-2026 00:00:00', '770003998084', '(ENT) EFECTUADA (ENTREGADA)', '2026-12-21T21:01:46.000Z', '22-12-2026 09:44:00', '', 16, 'VALLENAR'],
+            ['OC 1126922-2105-AG26', '21-12-2026 00:00:00', '770003998084', '(ENT) EFECTUADA (ENTREGADA)', '2026-12-21T21:01:46.000Z', '22-12-2026 09:44:00', '', 16, 'VALLENAR'],
+            ['OC 2926-282-AG26', '11-12-2026 00:00:00', '770003723722', '(WEB) WEB MANUAL', '', '', '', 10, 'FUTRONO'],
+            ['OC 2926-282-AG26', '14-12-2026 00:00:00', '770003726611', '(ENT) EFECTUADA (ENTREGADA)', '2026-12-14T22:19:51.000Z', '15-12-2026 10:53:41', '', 10, 'FUTRONO'],
         ]);
 
         $filas = $svc->parseSpreadsheet($path);
@@ -59,12 +73,14 @@ class CorreosChileTrazabilidadImportServiceTest extends TestCase
         $this->assertSame('770003726611 / 770003723722', $porOc['2926-282-AG26']['orden_envio']);
         $this->assertSame('ENTREGADO', $porOc['2926-282-AG26']['estado_entrega']);
         $this->assertSame('2026-12-15', $porOc['2926-282-AG26']['fecha_entrega_real']);
+        $this->assertSame('VALLENAR', $porOc['1126922-2105-AG26']['comuna']);
+        $this->assertSame('FUTRONO', $porOc['2926-282-AG26']['comuna']);
 
         @unlink($path);
     }
 
     /**
-     * @param  list<array{0: string, 1: string, 2: string, 3: string, 4: string, 5: string, 6: string, 7: int}>  $filas
+     * @param  list<array{0: string, 1: string, 2: string, 3: string, 4: string, 5: string, 6: string, 7: int, 8?: string}>  $filas
      */
     private function crearExcel(array $filas): string
     {
@@ -112,7 +128,7 @@ class CorreosChileTrazabilidadImportServiceTest extends TestCase
                 '',
                 '',
                 '',
-                '',
+                $fila[8] ?? '',
                 '',
                 $fila[7],
             ], null, 'A'.$row);

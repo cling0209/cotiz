@@ -97,7 +97,9 @@ class CorreosChileTrazabilidadImportService
                     continue;
                 }
 
-                if ($this->guardarDespacho($nota, $grupo, $usuario)) {
+                $cambioDespacho = $this->guardarDespacho($nota, $grupo, $usuario);
+                $cambioComuna = $this->guardarComuna($nota, $grupo);
+                if ($cambioDespacho || $cambioComuna) {
                     $stats['actualizadas']++;
                 } else {
                     $stats['sin_cambios']++;
@@ -180,6 +182,8 @@ class CorreosChileTrazabilidadImportService
                 'fecha_llegada' => $this->parseFecha($values[$map['fecha_llegada']] ?? null),
                 'fecha_entrega' => $this->parseFecha($values[$map['fecha_entrega']] ?? null),
                 'bultos' => $this->parseEntero($values[$map['bultos']] ?? null),
+                'comuna' => $this->parseTexto($values[$map['comuna_destino']] ?? null, 120),
+                'factura_guia' => $this->extraerFacturaGuia((string) ($values[$map['observaciones']] ?? '')),
             ];
         }
 
@@ -200,6 +204,41 @@ class CorreosChileTrazabilidadImportService
     }
 
     /**
+     * Saca factura o guía desde Observaciones. Ignora vacíos, "-" y comentarios sin documento.
+     */
+    public function extraerFacturaGuia(string $observacion): string
+    {
+        $texto = trim($observacion);
+        if ($texto === '' || $texto === '-') {
+            return '';
+        }
+
+        if (preg_match('/^\d{3,12}$/', $texto) === 1) {
+            return $texto;
+        }
+
+        $patrones = [
+            '/\bG\s*-?\s*\d+(?:\s*-\s*F\s*:?\s*\d+)?/iu',
+            '/\b(?:FACTURA|FACT|FA)\s*(?:N[°º.]?\s*)?[:\-]?\s*[A-Z]?\d[\w\/-]*/iu',
+            '/\b(?:GU[IÍ]A|GD)\s*(?:N[°º.]?\s*)?[:\-]?\s*[A-Z]?\d[\w\/-]*/iu',
+            '/\bF\s*[:\-]\s*\d+/iu',
+        ];
+        foreach ($patrones as $patron) {
+            if (preg_match($patron, $texto, $m) === 1) {
+                return mb_substr(preg_replace('/\s+/', ' ', trim($m[0])) ?? trim($m[0]), 0, 120);
+            }
+        }
+
+        if (preg_match('/^[A-Z0-9][A-Z0-9 .:_\/-]{0,40}$/iu', $texto) === 1
+            && preg_match('/\d/', $texto) === 1
+            && preg_match('/(?:factura|gu[ií]a|fa\b|gd\b|g\s*-?\s*\d|f\s*[:\-]\s*\d)/iu', $texto) === 1) {
+            return mb_substr($texto, 0, 120);
+        }
+
+        return '';
+    }
+
+    /**
      * @param  list<array<string, mixed>>  $filas
      * @return list<array<string, mixed>>
      */
@@ -210,6 +249,15 @@ class CorreosChileTrazabilidadImportService
             $envio = (string) $fila['numero_envio'];
             if (! isset($porEnvio[$envio])) {
                 $porEnvio[$envio] = $fila;
+                continue;
+            }
+            if (trim((string) ($porEnvio[$envio]['factura_guia'] ?? '')) === ''
+                && trim((string) ($fila['factura_guia'] ?? '')) !== '') {
+                $porEnvio[$envio]['factura_guia'] = $fila['factura_guia'];
+            }
+            if (trim((string) ($porEnvio[$envio]['comuna'] ?? '')) === ''
+                && trim((string) ($fila['comuna'] ?? '')) !== '') {
+                $porEnvio[$envio]['comuna'] = $fila['comuna'];
             }
         }
 
@@ -249,6 +297,28 @@ class CorreosChileTrazabilidadImportService
                 $fechaEntrega = $principal['fecha_entrega'] ?: $principal['fecha_llegada'];
             }
 
+            $comuna = trim((string) ($principal['comuna'] ?? ''));
+            if ($comuna === '') {
+                foreach ($envios as $envio) {
+                    $candidata = trim((string) ($envio['comuna'] ?? ''));
+                    if ($candidata !== '') {
+                        $comuna = $candidata;
+                        break;
+                    }
+                }
+            }
+
+            $facturaGuia = trim((string) ($principal['factura_guia'] ?? ''));
+            if ($facturaGuia === '') {
+                foreach ($envios as $envio) {
+                    $candidata = trim((string) ($envio['factura_guia'] ?? ''));
+                    if ($candidata !== '') {
+                        $facturaGuia = $candidata;
+                        break;
+                    }
+                }
+            }
+
             $grupos[] = [
                 'oc' => $oc,
                 'referencia' => (string) $principal['referencia'],
@@ -260,7 +330,9 @@ class CorreosChileTrazabilidadImportService
                 'fecha_salida' => $fechaSalida,
                 'fecha_entrega_real' => $fechaEntrega,
                 'bultos' => $principal['bultos'],
-                'destino' => '',
+                'comuna' => $comuna,
+                'destino' => $comuna,
+                'factura_guia' => $facturaGuia,
             ];
         }
 
@@ -318,6 +390,8 @@ class CorreosChileTrazabilidadImportService
             $grupo['nota_estado'] = (string) $nota->estado;
             $grupo['despacho_actual'] = $despacho?->orden_envio;
             $grupo['despacho_actual_estado'] = $despacho?->estado_entrega;
+            $grupo['comuna_actual'] = trim((string) ($nota->comuna ?? ''));
+            $grupo['factura_guia_actual'] = trim((string) ($despacho?->factura_guia ?? ''));
             if (! $nota->estaAceptada()) {
                 $grupo['cruce'] = 'no_aceptada';
                 $grupo['mensaje'] = 'La cotización #'.$nota->nronota.' no está aceptada.';
@@ -326,10 +400,12 @@ class CorreosChileTrazabilidadImportService
 
             $grupo['cruce'] = 'ok';
             $cambios = $this->cambiosDespacho($despacho, $grupo);
-            $grupo['accion'] = $despacho === null ? 'nuevo' : ($cambios === [] ? 'sin_cambios' : 'completar');
+            $cambiosNota = $this->cambiosNota($nota, $grupo);
+            $camposCambio = array_merge(array_keys($cambios), array_keys($cambiosNota));
+            $grupo['accion'] = $despacho === null ? 'nuevo' : ($camposCambio === [] ? 'sin_cambios' : 'completar');
             $grupo['cambios'] = array_values(array_map(
                 static fn (string $campo): string => self::etiquetaCampo($campo),
-                array_keys($cambios),
+                $camposCambio,
             ));
 
             $avisos = [];
@@ -404,6 +480,38 @@ class CorreosChileTrazabilidadImportService
     }
 
     /**
+     * Completa notas.comuna con Comuna destino del Excel solo si la nota la tiene vacía.
+     *
+     * @param  array<string, mixed>  $grupo
+     */
+    private function guardarComuna(Nota $nota, array $grupo): bool
+    {
+        $cambios = $this->cambiosNota($nota, $grupo);
+        if ($cambios === []) {
+            return false;
+        }
+
+        $nota->comuna = $cambios['comuna'];
+        $nota->save();
+
+        return true;
+    }
+
+    /**
+     * @param  array<string, mixed>  $grupo
+     * @return array<string, string>
+     */
+    public function cambiosNota(Nota $nota, array $grupo): array
+    {
+        $comunaExcel = trim((string) ($grupo['comuna'] ?? ''));
+        if ($comunaExcel === '' || trim((string) ($nota->comuna ?? '')) !== '') {
+            return [];
+        }
+
+        return ['comuna' => mb_substr($comunaExcel, 0, 120)];
+    }
+
+    /**
      * Campos del Excel que se escriben sin pisar lo ya cargado:
      * solo se completan vacíos y el estado solo avanza de "en curso" a ENTREGADO.
      *
@@ -417,6 +525,11 @@ class CorreosChileTrazabilidadImportService
         $tracking = trim((string) ($grupo['orden_envio'] ?? ''));
         if ($tracking !== '' && trim((string) ($actual?->orden_envio ?? '')) === '') {
             $cambios['orden_envio'] = $tracking;
+        }
+
+        $facturaGuia = trim((string) ($grupo['factura_guia'] ?? ''));
+        if ($facturaGuia !== '' && trim((string) ($actual?->factura_guia ?? '')) === '') {
+            $cambios['factura_guia'] = mb_substr($facturaGuia, 0, 120);
         }
 
         if (! empty($grupo['fecha_salida']) && $actual?->fecha_salida === null) {
@@ -452,10 +565,12 @@ class CorreosChileTrazabilidadImportService
     {
         return match ($campo) {
             'orden_envio' => 'tracking',
+            'factura_guia' => 'factura/guia',
             'fecha_salida' => 'fecha salida',
             'bultos' => 'bultos',
             'estado_entrega' => 'estado',
             'fecha_entrega_real' => 'fecha entrega',
+            'comuna' => 'comuna',
             default => $campo,
         };
     }
@@ -483,9 +598,11 @@ class CorreosChileTrazabilidadImportService
             'envio' => $envio,
             'estado' => $estado,
             'fecha_expedicion' => $this->indiceEncabezado($norm, ['fecha expedicion']) ?? 1,
+            'observaciones' => $this->indiceEncabezado($norm, ['observaciones', 'observacion']) ?? 4,
             'fecha_salida' => $this->indiceEncabezado($norm, ['fecha salida']) ?? 5,
             'fecha_llegada' => $this->indiceEncabezado($norm, ['fecha llegada']) ?? 6,
             'fecha_entrega' => $this->indiceEncabezado($norm, ['fecha entrega']) ?? 8,
+            'comuna_destino' => $this->indiceEncabezado($norm, ['comuna destino']) ?? 16,
             'bultos' => $this->indiceEncabezado($norm, ['num bultos', 'numbultos', 'bultos']) ?? 18,
         ];
     }
@@ -540,6 +657,16 @@ class CorreosChileTrazabilidadImportService
         }
 
         return preg_replace('/\s+/', '', trim((string) $valor)) ?? '';
+    }
+
+    private function parseTexto(mixed $valor, int $max): string
+    {
+        $texto = trim((string) ($valor ?? ''));
+        if ($texto === '' || $texto === '-') {
+            return '';
+        }
+
+        return mb_substr($texto, 0, $max);
     }
 
     private function parseEntero(mixed $valor): ?int
