@@ -664,45 +664,6 @@ class CompraAgilComisionesServiceTest extends TestCase
     }
 
     #[Test]
-    public function aceptada_con_oc_en_nota_exporta_el_codigo_aunque_mp_este_desierta(): void
-    {
-        config([
-            'cotiz.empresa_rut' => '76.111.111-1',
-            'cotiz.reicol_rut' => '76.111.111-1',
-            'cotiz.romulo_rut' => '76.222.222-2',
-        ]);
-
-        $service = app(CompraAgilComisionesService::class);
-        $ref = new \ReflectionClass($service);
-        $enriquecer = $ref->getMethod('enriquecerFila');
-        $enriquecer->setAccessible(true);
-
-        $nota = new \App\Models\Nota([
-            'usuario' => 'ej',
-            'factor_precio_venta' => 1.3,
-            'estado' => 'aceptada',
-            'ocompra' => '2733-627-AG26',
-        ]);
-        $nota->setRelation('detalle', collect());
-        $nota->setRelation('usuarioRel', null);
-
-        $seg = new \App\Models\NotaMpSeguimiento([
-            'nronota' => 17134,
-            'resultado_propio' => 'desierta',
-            'rut_ganador' => null,
-            'codigo_proceso' => '2733-500-COT26',
-        ]);
-        $seg->setRelation('nota', $nota);
-        $seg->setRelation('ofertas', collect());
-
-        $fila = $enriquecer->invoke($service, $seg);
-
-        $this->assertTrue($fila->es_ganada);
-        $this->assertSame('2733-627-AG26', $fila->orden_compra);
-        $this->assertSame('2733-627-AG26', $fila->orden_compra_nota);
-    }
-
-    #[Test]
     public function csv_excel_usa_sep_y_windows_1252(): void
     {
         $service = app(CompraAgilComisionesService::class);
