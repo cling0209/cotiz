@@ -739,6 +739,29 @@ class CompraAgilComisionesService
         return $this->esProveedorPropioParaComision($seg);
     }
 
+    /**
+     * OC de la fila de comisiones.
+     * Si la nota está aceptada, vale el código de la nota (si no hay, el de MP).
+     * El seguimiento MP (desierta, sin RUT ganador) no oculta esa OC.
+     */
+    private function ordenCompraParaComision(NotaMpSeguimiento $seg, ?Nota $nota): string
+    {
+        if ($nota instanceof Nota && $nota->estaAceptada()) {
+            if (! $seg->relationLoaded('nota')) {
+                $seg->setRelation('nota', $nota);
+            }
+
+            $ocompra = $seg->ocompraEfectiva();
+            if ($ocompra !== '') {
+                return $ocompra;
+            }
+        }
+
+        $ordenCompra = $seg->textoOrdenCompraMp();
+
+        return $ordenCompra === '—' ? '' : $ordenCompra;
+    }
+
     /** Nota aceptada o ganada (mismo criterio de comisión). */
     public function notaPermiteMarcarSinComision(?Nota $nota): bool
     {
@@ -1013,10 +1036,7 @@ class CompraAgilComisionesService
 
         $ejecutivoUsername = trim((string) ($nota->usuario ?? ''));
         $ejecutivo = trim((string) ($nota->usuarioRel?->fullName() ?: $ejecutivoUsername));
-        $ordenCompra = $seg->textoOrdenCompraMp();
-        if ($ordenCompra === '—') {
-            $ordenCompra = '';
-        }
+        $ordenCompra = $this->ordenCompraParaComision($seg, $nota instanceof Nota ? $nota : null);
 
         $pctLabel = $this->etiquetaPorcentajeComision($pctCustom);
 
