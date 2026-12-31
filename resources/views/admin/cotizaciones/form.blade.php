@@ -29,6 +29,8 @@
     $factorMostrado = number_format($factorValor, 2, ',', '');
     $factorInput = old('factor_precio_venta', $factorMostrado);
     $puedeCambiarFactor = (bool) auth()->user()?->puedeCambiarFactorNota($nota);
+    $factorCorreccion = auth()->user()?->factorCorreccionNota($nota);
+    $factorCorreccionFmt = $factorCorreccion !== null ? number_format($factorCorreccion, 2, ',', '') : null;
     $puedeMarcarSinComision = $puedeMarcarSinComision ?? false;
     $detalleColspan = ($desdeAdjudicadas ? 15 : 16) - ($mostrarSoftland ? 0 : 1) + ($puedeMarcarSinComision ? 1 : 0);
     $totalConIva = (int) $total + (int) round(((int) $total) * 19 / 100);
@@ -430,7 +432,13 @@
                         @if($puedeCambiarFactor)
                             <button type="button" class="btn btn-outline-primary btn-sm" id="btnFactorAumentoAceptar">Aplicar Nuevo Factor</button>
                         @else
-                            <span class="small text-muted" id="factor-por-region-aviso">
+                            @if($factorCorreccionFmt !== null)
+                                <span class="d-inline-flex flex-wrap align-items-center gap-2" id="factor-correccion-bloque">
+                                    <button type="button" class="btn btn-warning btn-sm" id="btnFactorCorregir" data-factor="{{ $factorCorreccionFmt }}">Corregir factor a {{ $factorCorreccionFmt }}</button>
+                                    <span class="small text-muted">El factor guardado no corresponde a {{ $nota->nombre_region ?: 'Región '.$nota->region }}.</span>
+                                </span>
+                            @endif
+                            <span class="small text-muted" id="factor-por-region-aviso" @if($factorCorreccionFmt !== null) hidden @endif>
                                 Factor seg&uacute;n regi&oacute;n ({{ $nota->nombre_region ?: 'Región '.$nota->region }}); solo un administrador puede cambiarlo.
                             </span>
                         @endif
@@ -1866,10 +1874,10 @@ window.COTIZ_PDFJS_WORKER_URL = @json(asset('js/pdf.worker.min.js?v=1'));
         return rows[0] || document.querySelector('#tabla_detalle tbody tr[data-orden="' + orden + '"]');
     }
 
-    async function aplicarFactorAjax() {
-        if (!factorInput || !btnFactorAumento) return;
+    async function aplicarFactorAjax(boton = btnFactorAumento, valor = factorInput?.value) {
+        if (!factorInput || !boton) return;
 
-        const parsed = parseFactorChile(factorInput.value);
+        const parsed = parseFactorChile(valor);
         if (parsed === null) {
             factorInput.classList.add('is-invalid');
             factorInput.focus();
@@ -1878,11 +1886,11 @@ window.COTIZ_PDFJS_WORKER_URL = @json(asset('js/pdf.worker.min.js?v=1'));
         }
 
         factorInput.classList.remove('is-invalid');
-        factorInput.value = formatFactorChile(parsed);
+        if (!factorInput.readOnly) factorInput.value = formatFactorChile(parsed);
 
-        const labelOriginal = btnFactorAumento.textContent;
-        btnFactorAumento.disabled = true;
-        btnFactorAumento.textContent = 'Aplicando...';
+        const labelOriginal = boton.textContent;
+        boton.disabled = true;
+        boton.textContent = 'Aplicando...';
 
         try {
             const res = await fetch(factorUrl, {
@@ -1893,7 +1901,7 @@ window.COTIZ_PDFJS_WORKER_URL = @json(asset('js/pdf.worker.min.js?v=1'));
                     'X-CSRF-TOKEN': csrf,
                     'X-Requested-With': 'XMLHttpRequest',
                 },
-                body: JSON.stringify({ factor_precio_venta: factorInput.value }),
+                body: JSON.stringify({ factor_precio_venta: formatFactorChile(parsed) }),
             });
             const json = await res.json().catch(() => ({}));
 
@@ -1905,6 +1913,11 @@ window.COTIZ_PDFJS_WORKER_URL = @json(asset('js/pdf.worker.min.js?v=1'));
             const factorMostrado = document.getElementById('factor_precio_venta_mostrado');
             if (factorMostrado && json.factor_precio_venta_fmt) {
                 factorMostrado.textContent = json.factor_precio_venta_fmt;
+            }
+            if (boton === btnFactorCorregir) {
+                factorInput.value = json.factor_precio_venta_fmt || formatFactorChile(parsed);
+                document.getElementById('factor-correccion-bloque')?.remove();
+                document.getElementById('factor-por-region-aviso')?.removeAttribute('hidden');
             }
 
             let preciosCambiados = 0;
@@ -1947,12 +1960,26 @@ window.COTIZ_PDFJS_WORKER_URL = @json(asset('js/pdf.worker.min.js?v=1'));
         } catch (err) {
             dlgAlert('Error de conexión al aplicar el factor.', { title: 'Error', type: 'danger' });
         } finally {
-            btnFactorAumento.disabled = false;
-            btnFactorAumento.textContent = labelOriginal;
+            boton.disabled = false;
+            boton.textContent = labelOriginal;
         }
     }
 
-    btnFactorAumento?.addEventListener('click', aplicarFactorAjax);
+    btnFactorAumento?.addEventListener('click', () => aplicarFactorAjax());
+
+    const btnFactorCorregir = document.getElementById('btnFactorCorregir');
+    btnFactorCorregir?.addEventListener('click', async () => {
+        if (document.querySelector('#tabla_detalle tbody tr[data-linea][data-dirty="1"]')) {
+            dlgAlert('Hay cambios sin grabar en el detalle. Presione «Grabar» antes de corregir el factor.', { title: 'Cambios sin grabar' });
+            return;
+        }
+        const valor = btnFactorCorregir.dataset.factor;
+        const ok = await dlgConfirm(
+            'El factor quedará en ' + valor + ' y se recalcularán los precios de venta de todas las líneas con costo. Después solo un administrador podrá cambiarlo. ¿Continuar?',
+            { title: 'Corregir factor', type: 'warning' }
+        );
+        if (ok) await aplicarFactorAjax(btnFactorCorregir, valor);
+    });
 
     function marcarLineasRepetidas() {
         const rows = document.querySelectorAll('#tabla_detalle tbody tr[data-prod]');

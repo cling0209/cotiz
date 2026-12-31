@@ -366,7 +366,8 @@ class CotizarIaService
             $grupos = ['' => array_keys($items)];
         }
 
-        $factor = $factorManual !== null && $factorManual > 0
+        $esManual = $factorManual !== null && $factorManual > 0;
+        $factor = $esManual
             ? round($factorManual, 2)
             : $this->factorVenta($nota, $guardado['region'] ?? null)['factor'];
 
@@ -374,7 +375,7 @@ class CotizarIaService
         $paraAprender = [];
         $cotizaciones = [];
 
-        DB::transaction(function () use ($nota, $usuario, $items, $grupos, $rechazados, $prorratear, $maeprods, $reemplazar, $factor, &$conteo, &$paraAprender, &$cotizaciones) {
+        DB::transaction(function () use ($nota, $usuario, $items, $grupos, $rechazados, $prorratear, $maeprods, $reemplazar, $factor, $esManual, &$conteo, &$paraAprender, &$cotizaciones) {
             $n = 0;
             foreach ($grupos as $solicitante => $indices) {
                 $solicitante = (string) $solicitante;
@@ -396,7 +397,7 @@ class CotizarIaService
                 $ordenInicial = max(1, (int) NotaDetalle::query()->where('nronota', $destino->nronota)->max('orden') + 1);
                 $agregadas = $this->detalleService->agregarLineasImportacionLote($destino, $lote);
                 $conteo['agregadas'] += $agregadas;
-                $this->detalleService->aplicarFactorPrecioVenta($destino->fresh(), $factor, $usuario);
+                $this->detalleService->aplicarFactorPrecioVenta($destino->fresh(), $factor, $usuario, $esManual);
                 $this->fijarPrecioMaestro($destino, $lote, $ordenInicial, $factor);
 
                 if ($solicitante !== '') {

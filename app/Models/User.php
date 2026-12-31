@@ -126,8 +126,22 @@ class User extends Authenticatable
             return true;
         }
 
+        return $this->esAdminFactor();
+    }
+
+    public function esAdminFactor(): bool
+    {
         return $this->isSuperAdmin()
             || $this->perfil === self::PERFIL_ADMIN_CLIENTE;
+    }
+
+    /**
+     * Único valor al que un usuario sin permiso libre puede llevar el factor: el de la región,
+     * cuando la nota quedó con otro. Null si no corresponde ofrecer la corrección.
+     */
+    public function factorCorreccionNota(Nota $nota): ?float
+    {
+        return $this->puedeCambiarFactorNota($nota) ? null : $nota->factorCorreccionPorRegion();
     }
 
     /** Marcar líneas «sin comisión» en cotización ganada/aceptada. */

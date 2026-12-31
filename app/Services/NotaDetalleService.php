@@ -452,11 +452,11 @@ class NotaDetalleService
     /**
      * @return array{ok: int, total: int, factor: float, lineas: array<int, array{orden: int, prod_item: string, prod_valor: int, prod_valor_costo: int, subtotal: int}>}
      */
-    public function aplicarFactorPrecioVenta(Nota $nota, float $factor, ?string $usuarioUpd = null): array
+    public function aplicarFactorPrecioVenta(Nota $nota, float $factor, ?string $usuarioUpd = null, bool $factorManual = false): array
     {
-        return DB::transaction(function () use ($nota, $factor, $usuarioUpd) {
+        return DB::transaction(function () use ($nota, $factor, $usuarioUpd, $factorManual) {
             $factor = round($factor, 2);
-            $nota->update(['factor_precio_venta' => $factor]);
+            $nota->update(['factor_precio_venta' => $factor] + $nota->registroFactorAdmin($factor, $usuarioUpd, $factorManual));
 
             $lineas = NotaDetalle::query()
                 ->where('nronota', $nota->nronota)

@@ -220,8 +220,9 @@ class AgileRecepcionService
             throw new RuntimeException('Factor inválido.');
         }
 
-        return DB::transaction(function () use ($nota, $factor) {
-            $nota->update(['factor_precio_venta' => $factor]);
+        return DB::transaction(function () use ($nota, $factor, $usuarioUpd) {
+            // Solo se llama desde el botón «Aplicar nuevo factor»: es una elección manual.
+            $nota->update(['factor_precio_venta' => $factor] + $nota->registroFactorAdmin($factor, $usuarioUpd, true));
 
             $lineas = NotaDetalle::query()
                 ->where('nronota', $nota->nronota)

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\CompraAgilRegionScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -50,6 +51,7 @@ class Nota extends Model
         'fecha_envio_oc_registrada_en',
         'fechaentrega',
         'factor_precio_venta',
+        'factor_admin_usuario',
         'direccion_entrega',
         'region',
         'nombre_region',
@@ -294,6 +296,76 @@ class Nota extends Model
     public function tieneFactorPorRegion(): bool
     {
         return (int) ($this->region ?? 0) > 0;
+    }
+
+    public function factorFijadoPorAdmin(): bool
+    {
+        return trim((string) ($this->factor_admin_usuario ?? '')) !== '';
+    }
+
+    /**
+     * Factor configurado para la región cuando el guardado es otro y se puede corregir:
+     * nota abierta (sin aceptar ni proceso MP cerrado) y factor no fijado por un administrador.
+     */
+    public function factorCorreccionPorRegion(): ?float
+    {
+        if (! $this->exists || ! $this->tieneFactorPorRegion() || $this->factorFijadoPorAdmin()) {
+            return null;
+        }
+
+        $esperado = CompraAgilRegionScope::factorPrecioVentaPorRegion((int) $this->region);
+        if ($esperado === null || ! self::factoresDistintos($this->factor_precio_venta, $esperado)) {
+            return null;
+        }
+
+        if ($this->estaAceptada()) {
+            return null;
+        }
+
+        $this->loadMissing('mpSeguimiento');
+        if ($this->ocompraEfectiva() !== '') {
+            return null;
+        }
+
+        $seg = $this->mpSeguimiento;
+        if ($seg !== null && ((bool) $seg->finalizado
+            || in_array(strtolower(trim((string) $seg->resultado_propio)), ['cerrada', 'desierta', 'cancelada'], true))) {
+            return null;
+        }
+
+        return $esperado;
+    }
+
+    /**
+     * Marca de «factor fijado por administrador» al guardar un factor. Un cambio manual de un
+     * administrador la pone; cualquier otro cambio de valor la quita.
+     *
+     * @return array{factor_admin_usuario?: ?string}
+     */
+    public function registroFactorAdmin(float $nuevo, ?string $usuario, bool $manual): array
+    {
+        $usuario = trim((string) $usuario);
+        if ($manual && $usuario !== '' && User::query()->where('username', $usuario)->first()?->esAdminFactor()) {
+            $esperado = CompraAgilRegionScope::factorPrecioVentaPorRegion((int) ($this->region ?? 0));
+            if ($esperado === null || self::factoresDistintos($esperado, $nuevo)) {
+                return ['factor_admin_usuario' => mb_substr($usuario, 0, 50)];
+            }
+
+            return $this->factorFijadoPorAdmin() ? ['factor_admin_usuario' => null] : [];
+        }
+
+        if ($this->factorFijadoPorAdmin() && self::factoresDistintos($this->factor_precio_venta, $nuevo)) {
+            return ['factor_admin_usuario' => null];
+        }
+
+        return [];
+    }
+
+    public static function factoresDistintos(mixed $a, mixed $b): bool
+    {
+        $defecto = (float) config('cotiz.factor_precio_venta', 1.22);
+
+        return abs(round((float) ($a ?? $defecto), 2) - round((float) ($b ?? $defecto), 2)) >= 0.001;
     }
 
     public static function siguienteNotaSoftland(): int

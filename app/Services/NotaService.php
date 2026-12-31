@@ -167,6 +167,7 @@ class NotaService
                 'ocompra' => '',
                 'fechaentrega' => $origen->fechaentrega,
                 'factor_precio_venta' => $origen->factor_precio_venta,
+                'factor_admin_usuario' => $origen->factor_admin_usuario,
                 'direccion_entrega' => $origen->direccion_entrega,
                 'region' => $origen->region,
                 'nombre_region' => $origen->nombre_region,
@@ -356,7 +357,10 @@ class NotaService
         return $ultima;
     }
 
-    public function modificarCabecera(Nota $nota, array $datos, ?string $usuarioModifica = null): Nota
+    /**
+     * @param  bool  $factorManual  el factor lo eligió el usuario (no viene calculado por región)
+     */
+    public function modificarCabecera(Nota $nota, array $datos, ?string $usuarioModifica = null, bool $factorManual = false): Nota
     {
         $datos = $this->filtrarRegionSegunPermiso($nota, $datos, $usuarioModifica);
 
@@ -401,6 +405,11 @@ class NotaService
             'fechaentrega' => $datos['fechaentrega'] ?? $nota->fechaentrega,
             'factor_precio_venta' => $factor,
         ];
+
+        // El formulario reenvía siempre el factor: solo cuenta como manual si cambió.
+        if (Nota::factoresDistintos($nota->factor_precio_venta, $factor)) {
+            $payload += $nota->registroFactorAdmin($factor, $usuarioModifica, $factorManual);
+        }
 
         if (array_key_exists('direccion_entrega', $datos)) {
             $payload['direccion_entrega'] = mb_substr(trim((string) $datos['direccion_entrega']), 0, 255);

@@ -461,7 +461,7 @@ class CotizacionController extends Controller
             }
             $nronota = (int) $nota->nronota;
 
-            if (! $request->user()->puedeCambiarFactorNota($nota)) {
+            if (! $this->puedeAplicarFactor($request, $nota)) {
                 return back()->withInput()->withErrors([
                     'factor_precio_venta' => self::MENSAJE_FACTOR_POR_REGION,
                 ]);
@@ -479,6 +479,7 @@ class CotizacionController extends Controller
                 $nota,
                 $factor,
                 $request->user()->username,
+                true,
             );
 
             $factorFmt = number_format($result['factor'], 2, ',', '');
@@ -564,7 +565,12 @@ class CotizacionController extends Controller
         $datos = $this->completarDatosDesdeOportunidad($nota, $datos);
 
         try {
-            $this->notaService->modificarCabecera($nota, $datos, $request->user()->username);
+            $this->notaService->modificarCabecera(
+                $nota,
+                $datos,
+                $request->user()->username,
+                $teniaRegion || empty($datos['region']),
+            );
             $this->notaService->guardarDespachoSiPresente($nota->fresh(), $datos, $request->user()->username);
         } catch (RuntimeException $e) {
             return back()->withInput()->withErrors(['encargado' => $e->getMessage()]);
@@ -652,7 +658,12 @@ class CotizacionController extends Controller
         $datos = $this->completarDatosDesdeOportunidad($nota, $datos);
 
         try {
-            $this->notaService->modificarCabecera($nota, $datos, $request->user()->username);
+            $this->notaService->modificarCabecera(
+                $nota,
+                $datos,
+                $request->user()->username,
+                $teniaRegion || empty($datos['region']),
+            );
             $this->notaService->guardarDespachoSiPresente($nota->fresh(), $datos, $request->user()->username);
             $this->aplicarFactorSiRecibioRegion($nota, $teniaRegion, $request->user()->username);
         } catch (RuntimeException $e) {
@@ -738,7 +749,7 @@ class CotizacionController extends Controller
             return $this->respuestaNotaNoExiste($nronota);
         }
 
-        if (! $request->user()->puedeCambiarFactorNota($nota)) {
+        if (! $this->puedeAplicarFactor($request, $nota)) {
             return response()->json(['error' => self::MENSAJE_FACTOR_POR_REGION], 403);
         }
 
@@ -753,6 +764,7 @@ class CotizacionController extends Controller
             $nota,
             $factor,
             $request->user()->username,
+            true,
         );
 
         return response()->json(array_merge([
@@ -2026,6 +2038,24 @@ class CotizacionController extends Controller
         unset($datos['factor_precio_venta'], $datos['region'], $datos['nombre_region']);
 
         return $datos;
+    }
+
+    /** Aplicar factor: libre según permiso, o corrección única al factor configurado para la región. */
+    private function puedeAplicarFactor(Request $request, Nota $nota): bool
+    {
+        $user = $request->user();
+        if ($user->puedeCambiarFactorNota($nota)) {
+            return true;
+        }
+
+        $correccion = $user->factorCorreccionNota($nota);
+        $pedido = $request->input('factor_precio_venta');
+        if ($correccion === null || ! is_scalar($pedido)) {
+            return false;
+        }
+        $factor = $this->notaService->parseFactorPrecioVenta($pedido);
+
+        return $factor !== null && ! Nota::factoresDistintos($factor, $correccion);
     }
 
     /** Campos que la oportunidad fija siempre (no son edición manual del usuario). */
