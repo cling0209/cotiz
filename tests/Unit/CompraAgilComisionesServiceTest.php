@@ -74,6 +74,8 @@ class CompraAgilComisionesServiceTest extends TestCase
 
         $montos = $montosNota->invoke($service, $lineas, 1.22, null);
 
+        $this->assertSame(244, $montos['venta_original']);
+        $this->assertSame(122, $montos['descuento']);
         $this->assertSame(122, $montos['venta']);
         $this->assertSame(100, $montos['costo']);
         $this->assertSame(120, $montos['venta_12']);
@@ -157,6 +159,8 @@ class CompraAgilComisionesServiceTest extends TestCase
 
         $sumas = [
             'costo' => 0,
+            'venta_original' => 0,
+            'descuento' => 0,
             'venta' => 0,
             'venta_12' => 0,
             'flete' => 0,
@@ -169,21 +173,29 @@ class CompraAgilComisionesServiceTest extends TestCase
             'a_pagar_utilidad' => 0,
         ];
         foreach ($columnasPorLinea as $cols) {
-            // 17 = % comisión; montos: costo=12 … a pagar=20
-            $this->assertSame('20%', $cols[17]);
+            // 19 = % comisión; montos: costo=12 … a pagar=22
+            $this->assertSame('20%', $cols[19]);
             $sumas['costo'] += (int) $cols[12];
-            $sumas['venta'] += (int) $cols[13];
-            $sumas['venta_12'] += (int) $cols[14];
-            $sumas['flete'] += (int) $cols[15];
-            $sumas['utilidad'] += (int) $cols[16];
-            $sumas['comision'] += (int) $cols[18];
-            $sumas['pago'] += (int) $cols[19];
-            $sumas['a_pagar'] += (int) $cols[20];
+            $sumas['venta_original'] += (int) $cols[13];
+            $sumas['descuento'] += (int) $cols[14];
+            $sumas['venta'] += (int) $cols[15];
+            $sumas['venta_12'] += (int) $cols[16];
+            $sumas['flete'] += (int) $cols[17];
+            $sumas['utilidad'] += (int) $cols[18];
+            $sumas['comision'] += (int) $cols[20];
+            $sumas['pago'] += (int) $cols[21];
+            $sumas['a_pagar'] += (int) $cols[22];
         }
 
         foreach ($indicesQueCuentan as $i) {
-            $this->assertGreaterThan(0, (int) $columnasPorLinea[$i][13], 'venta por línea');
+            $this->assertGreaterThan(0, (int) $columnasPorLinea[$i][15], 'venta por línea');
         }
+
+        // Línea excluida: informa venta original y descuento, sin venta para comisión.
+        $this->assertSame([5000, 5000, 0], array_slice($columnasPorLinea[1], 13, 3));
+        $this->assertSame(11100, $sumas['venta_original']);
+        $this->assertSame($montos['venta_original'], $sumas['venta_original']);
+        $this->assertSame($montos['descuento'], $sumas['descuento']);
 
         $this->assertSame($montos['costo'], $sumas['costo']);
         $this->assertSame($montos['venta'], $sumas['venta']);
@@ -595,6 +607,12 @@ class CompraAgilComisionesServiceTest extends TestCase
                 'prod_valor_costo' => 500,
                 'cantidad' => 2,
             ]),
+            new \App\Models\NotaDetalle([
+                'prod_item' => 'RESMA',
+                'prod_valor' => 300,
+                'cantidad' => 3,
+                'excluir_comision' => true,
+            ]),
         ]);
 
         $armar = function (
@@ -637,6 +655,34 @@ class CompraAgilComisionesServiceTest extends TestCase
         // Venta 2000 ÷ 1.3 → costo 1538; × 1.2 → 1846; utilidad 308; 20% → 62.
         $this->assertTrue($ganada->es_ganada);
         $this->assertSame(2000, $ganada->venta);
+        $this->assertSame(2900, $ganada->venta_original);
+        $this->assertSame(900, $ganada->descuento);
+
+        $encabezados = $ref->getMethod('encabezadosMontosComision')->invoke($service);
+        $valores = $ref->getMethod('valoresMontosComision')->invoke($service, $ganada);
+        $this->assertCount(count($encabezados), $valores);
+        $excel = array_combine($encabezados, $valores);
+        $this->assertSame(['Costo', 'Venta original', 'Descuento', 'Venta'], array_slice($encabezados, 0, 4));
+        $this->assertSame(2900, $excel['Venta original']);
+        $this->assertSame(900, $excel['Descuento']);
+        $this->assertSame(2000, $excel['Venta']);
+
+        // El resumen real, alimentado con filas en memoria.
+        $servicioResumen = new class extends CompraAgilComisionesService
+        {
+            public array $filas = [];
+
+            public function cursorDetalle(array $filtros = [], int $bloque = 500, array $relacionesExtra = []): \Illuminate\Support\LazyCollection
+            {
+                return \Illuminate\Support\LazyCollection::make($this->filas);
+            }
+        };
+        $servicioResumen->filas = [clone $ganada, clone $ganada];
+        $resumen = $servicioResumen->resumenPorEjecutivo()->first();
+        $this->assertSame(5800, $resumen->venta_original);
+        $this->assertSame(1800, $resumen->descuento);
+        $this->assertSame(4000, $resumen->venta);
+        $this->assertSame(124, $resumen->comision_20);
         $this->assertSame(1538, $ganada->costo);
         $this->assertSame(1846, $ganada->venta_12);
         $this->assertSame(308, $ganada->utilidad);
@@ -656,6 +702,8 @@ class CompraAgilComisionesServiceTest extends TestCase
         $ajena = $enriquecer->invoke($service, $armar('11.111.111-1'));
         $this->assertFalse($ajena->es_ganada);
         $this->assertSame(0, $ajena->venta);
+        $this->assertSame(0, $ajena->venta_original);
+        $this->assertSame(0, $ajena->descuento);
         $this->assertSame(0, $ajena->costo);
         $this->assertSame(0, $ajena->venta_12);
         $this->assertSame(0, $ajena->utilidad);

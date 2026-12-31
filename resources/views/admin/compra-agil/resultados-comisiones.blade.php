@@ -48,15 +48,18 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
         <strong>Flete</strong> = venta − venta {{ number_format($factorBase, 1, ',', '.') }}.
         El resumen suma esas columnas de las filas <strong>ganadas</strong>, agrupadas por <strong>ejecutivo</strong> y <strong>zona</strong>
         (Metropolitana o Región, la misma columna del detalle).
-        Líneas marcadas <em>sin comisión</em> no suman. El <strong>pago</strong> (${{ number_format($pagoFijo, 0, ',', '.') }}) es el parámetro por cotización realizada
+        Líneas marcadas <em>sin comisión</em> no suman en el cálculo: su monto aparece en <strong>Descuento</strong>
+        y <strong>Venta original</strong> muestra el total con esas líneas incluidas (venta original − descuento = venta).
+        Ambas columnas son informativas. El <strong>pago</strong> (${{ number_format($pagoFijo, 0, ',', '.') }}) es el parámetro por cotización realizada
         e incluye también las no ganadas del mismo ejecutivo y zona si participaron en MP.
         <strong>A pagar</strong> = comisión + pago por cotización realizada.
         El detalle y el resumen salen en <strong>Excel</strong>, con el mismo orden:
-        Costo, Venta, Venta 1.2, Flete, Utilidad, % comisión, Comisión, Pago por cotización realizada, A pagar.
+        Costo, Venta original, Descuento, Venta, Venta 1.2, Flete, Utilidad, % comisión, Comisión, Pago por cotización realizada, A pagar.
         Los títulos del Excel usan el color primario configurado en la aplicación.
         Los archivos de detalle usan <strong>solo los mismos montos del resumen</strong>,
         sin columnas duplicadas (Total costo / Total venta / Flete DEX / Flete maestro).
-        En productos, cada línea calcula esos montos; al sumar las que <em>Cuenta en comisión = Sí</em> se obtiene la nota / resumen.
+        En productos, cada línea calcula esos montos; al sumar las que <em>Cuenta en comisión = Sí</em> se obtiene la nota / resumen
+        (para Venta original y Descuento hay que sumar todas las líneas).
         El <strong>Pago por cotización realizada</strong> va una vez por cotización (primera línea que cuenta).
     </p>
 
@@ -155,7 +158,9 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
                         <th title="Misma agrupación del resumen por ejecutivo">Zona</th>
                         <th class="text-end">Factor</th>
                         <th class="text-end" title="(Venta − DEX) ÷ factor">Costo</th>
-                        <th class="text-end col-venta" title="Suma prod_valor × cantidad">Venta</th>
+                        <th class="text-end" title="Informativo: venta total, incluidas las líneas sin comisión">Venta original</th>
+                        <th class="text-end" title="Informativo: monto de las líneas marcadas sin comisión">Descuento</th>
+                        <th class="text-end col-venta" title="Venta original − descuento">Venta</th>
                         <th class="text-end" title="Costo × {{ number_format($factorBase, 1, ',', '.') }} (sin flete del factor)">Venta {{ number_format($factorBase, 1, ',', '.') }}</th>
                         <th class="text-end col-venta" title="Venta − venta {{ number_format($factorBase, 1, ',', '.') }}">Flete</th>
                         <th class="text-end" title="DEX Correos Chile embebido en unitario">Flete DEX</th>
@@ -219,6 +224,8 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
                         <td class="small">{{ $fila->zona_resumen }}</td>
                         <td class="text-end small tabular-nums">{{ number_format($fila->factor, 2, ',', '.') }}</td>
                         <td class="text-end small tabular-nums">${{ number_format($fila->costo, 0, ',', '.') }}</td>
+                        <td class="text-end small tabular-nums">${{ number_format($fila->venta_original ?? $fila->venta, 0, ',', '.') }}</td>
+                        <td class="text-end small tabular-nums">${{ number_format($fila->descuento ?? 0, 0, ',', '.') }}</td>
                         <td class="text-end small tabular-nums col-venta">${{ number_format($fila->venta, 0, ',', '.') }}</td>
                         <td class="text-end small tabular-nums">${{ number_format($fila->venta_12, 0, ',', '.') }}</td>
                         <td class="text-end small tabular-nums col-venta">${{ number_format($fila->flete ?? 0, 0, ',', '.') }}</td>
@@ -246,7 +253,7 @@ array_merge($filtros, ['por_pagina' => $items->perPage()]),
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="25" class="text-center text-muted py-4">Sin cotizaciones cerradas, desiertas o canceladas para los filtros aplicados.</td>
+                        <td colspan="27" class="text-center text-muted py-4">Sin cotizaciones cerradas, desiertas o canceladas para los filtros aplicados.</td>
                     </tr>
                     @endforelse
                 </tbody>

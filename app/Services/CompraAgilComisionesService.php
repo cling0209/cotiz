@@ -109,6 +109,7 @@ class CompraAgilComisionesService
      * - Flete = venta − venta 1.2. El costo sale de la venta y el factor, no del precio costo.
      * - Pago: todas las cotizaciones del grupo en las que esta empresa participó en MP.
      * - A pagar = comisión + pago.
+     * - Venta original y Descuento son informativos: venta original − descuento = venta.
      * Si la nota no tiene región, la zona se deduce por factor (1,22 = RM).
      *
      * @param  array<string, mixed>  $filtros
@@ -129,6 +130,8 @@ class CompraAgilComisionesService
                     'zona' => $fila->zona_resumen,
                     'cantidad_cotizaciones' => 0,
                     'costo' => 0,
+                    'venta_original' => 0,
+                    'descuento' => 0,
                     'venta' => 0,
                     'venta_12' => 0,
                     'flete' => 0,
@@ -148,6 +151,8 @@ class CompraAgilComisionesService
             if ($fila->es_ganada) {
                 $grupo->cantidad_cotizaciones++;
                 $grupo->costo += (int) $fila->costo;
+                $grupo->venta_original += (int) ($fila->venta_original ?? $fila->venta);
+                $grupo->descuento += (int) ($fila->descuento ?? 0);
                 $grupo->venta += (int) $fila->venta;
                 $grupo->venta_12 += (int) $fila->venta_12;
                 $grupo->flete += (int) $fila->flete;
@@ -257,7 +262,10 @@ class CompraAgilComisionesService
             'Excluido',
         ]);
 
-        return $this->descargarExcelComisiones($filename, 'Detalle productos', $headers, function (XlsxWriter $writer) use ($filtros) {
+        // Columnas después de las 12 de cabecera.
+        $columnasVacias = count($headers) - 12;
+
+        return $this->descargarExcelComisiones($filename, 'Detalle productos', $headers, function (XlsxWriter $writer) use ($filtros, $columnasVacias) {
             $ganadas = $this->cursorDetalle($filtros, 500, ['nota.detalle.producto'])->filter(fn(object $fila) => $fila->es_ganada);
 
             foreach ($ganadas as $fila) {
@@ -279,7 +287,7 @@ class CompraAgilComisionesService
                 $lineas = ($fila->seguimiento->nota?->detalle ?? collect())->sortBy('orden');
 
                 if ($lineas->isEmpty()) {
-                    $this->escribirFilaExcelComisiones($writer, array_merge($cabecera, array_fill(0, 23, '')));
+                    $this->escribirFilaExcelComisiones($writer, array_merge($cabecera, array_fill(0, $columnasVacias, '')));
                     unset($fila->seguimiento);
 
                     continue;
@@ -315,6 +323,7 @@ class CompraAgilComisionesService
      * Columnas de la línea con el mismo criterio de la pantalla de la nota
      * (descripción maestro: la de la línea, si no el nombre en maestro, si no la de Agile).
      * Los conceptos del resumen se calculan por línea; la suma debe igualar la nota.
+     * Venta original y Descuento también se informan en las líneas excluidas.
      *
      * @return list<string|int>
      */
@@ -340,6 +349,8 @@ class CompraAgilComisionesService
         $precioCosto = (int) ($linea->prod_valor_costo ?? 0);
         $montos = $this->montosLineaComision($linea, $producto, $factor);
         $cuentaEnComision = $this->lineaIncluidaEnMontosComision($linea);
+        $ventaOriginal = $this->lineaTieneCodigoProducto($linea) ? (int) $montos['venta'] : 0;
+        $descuento = $cuentaEnComision ? 0 : $ventaOriginal;
 
         $conceptos = $cuentaEnComision
             ? $this->conceptosResumenPorLinea($montos, $pctCustom)
@@ -370,6 +381,8 @@ class CompraAgilComisionesService
             (int) ($montos['dex_unitario'] ?? 0),
             (int) ($montos['flete_maestro_unitario'] ?? 0),
             $conceptos['costo'],
+            $ventaOriginal,
+            $descuento,
             $conceptos['venta'],
             $conceptos['venta_12'],
             $conceptos['flete'],
@@ -436,15 +449,16 @@ class CompraAgilComisionesService
     {
         // Tras Código, Descripción, Precio Costo Maestro, Cantidad, Precio unitario,
         // Softland, Agile, observaciones, DEX y flete adicional.
+        // 13 = venta original y 14 = descuento: sumas exactas, sin ajuste de redondeo.
         return [
             'costo' => 12,
-            'venta' => 13,
-            'venta_12' => 14,
-            'flete' => 15,
-            'utilidad' => 16,
-            'comision' => 18,
-            'pago' => 19,
-            'a_pagar' => 20,
+            'venta' => 15,
+            'venta_12' => 16,
+            'flete' => 17,
+            'utilidad' => 18,
+            'comision' => 20,
+            'pago' => 21,
+            'a_pagar' => 22,
         ];
     }
 
@@ -494,13 +508,19 @@ class CompraAgilComisionesService
         }
     }
 
+    private function lineaTieneCodigoProducto(NotaDetalle $linea): bool
+    {
+        $item = trim((string) ($linea->prod_item ?? ''));
+
+        return $item !== '' && $item !== '0';
+    }
+
     /**
      * Línea que suma en Venta / Costo real del resumen (mismo filtro que montosNotaComision).
      */
     private function lineaIncluidaEnMontosComision(NotaDetalle $linea): bool
     {
-        $item = trim((string) ($linea->prod_item ?? ''));
-        if ($item === '' || $item === '0') {
+        if (! $this->lineaTieneCodigoProducto($linea)) {
             return false;
         }
         if (filter_var($linea->excluir_comision ?? false, FILTER_VALIDATE_BOOLEAN)) {
@@ -997,6 +1017,8 @@ class CompraAgilComisionesService
         $montos = $esGanada
             ? $this->montosNotaComision($nota?->detalle ?? collect(), $factor, $pctCustom)
             : [
+                'venta_original' => 0,
+                'descuento' => 0,
                 'venta' => 0,
                 'costo' => 0,
                 'venta_12' => 0,
@@ -1042,6 +1064,8 @@ class CompraAgilComisionesService
             'zona_resumen' => $this->zonaResumenNota($nota, $factor),
             'factor' => $factor,
             'costo' => (int) $montos['costo'],
+            'venta_original' => (int) $montos['venta_original'],
+            'descuento' => (int) $montos['descuento'],
             'venta' => (int) $montos['venta'],
             'venta_12' => (int) $montos['venta_12'],
             'flete' => (int) $montos['flete'],
@@ -1070,21 +1094,22 @@ class CompraAgilComisionesService
      */
     private function lineasDetalleParaMontos($detalle): Collection
     {
-        return collect($detalle)->filter(function (NotaDetalle $linea): bool {
-            $item = trim((string) ($linea->prod_item ?? ''));
-
-            return $item !== '' && $item !== '0';
-        })->values();
+        return collect($detalle)
+            ->filter(fn (NotaDetalle $linea): bool => $this->lineaTieneCodigoProducto($linea))
+            ->values();
     }
 
     /**
      * Totales de comisión de la nota (solo líneas no excluidas).
+     * descuento = venta de las líneas excluidas; venta_original = venta + descuento.
+     * Ambos son informativos y no entran en ningún otro cálculo.
      *
      * @param  Collection<int, NotaDetalle>|\Illuminate\Database\Eloquent\Collection<int, NotaDetalle>  $detalle
-     * @return array{venta:int,costo:int,venta_12:int,flete:int,flete_dex:int,flete_maestro:int,utilidad:int,comision:int,comision_a_pagar:int}
+     * @return array{venta_original:int,descuento:int,venta:int,costo:int,venta_12:int,flete:int,flete_dex:int,flete_maestro:int,utilidad:int,comision:int,comision_a_pagar:int}
      */
     private function montosNotaComision($detalle, float $factor, ?float $pctCustom): array
     {
+        $descuento = 0;
         $venta = 0;
         $costo = 0;
         $venta12 = 0;
@@ -1096,6 +1121,8 @@ class CompraAgilComisionesService
             $producto = $linea->relationLoaded('producto') ? $linea->producto : null;
             $m = $this->montosLineaComision($linea, $producto, $factor);
             if ($m['excluida']) {
+                $descuento += $m['venta'];
+
                 continue;
             }
             $venta += $m['venta'];
@@ -1111,6 +1138,8 @@ class CompraAgilComisionesService
         $flete = max(0, $venta - $venta12);
 
         return [
+            'venta_original' => $venta + $descuento,
+            'descuento' => $descuento,
             'venta' => $venta,
             'costo' => $costo,
             'venta_12' => $venta12,
@@ -1277,6 +1306,8 @@ class CompraAgilComisionesService
     {
         return [
             'Costo',
+            'Venta original',
+            'Descuento',
             'Venta',
             'Venta 1.2',
             'Flete',
@@ -1295,6 +1326,8 @@ class CompraAgilComisionesService
     {
         return [
             (int) $fila->costo,
+            (int) ($fila->venta_original ?? $fila->venta),
+            (int) ($fila->descuento ?? 0),
             (int) $fila->venta,
             (int) $fila->venta_12,
             (int) $fila->flete,
